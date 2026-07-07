@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "WLW",
+    "LHL",
+    "WLW"
+  ],
+  "key": {
+    "W": { "item": "minecraft:white_wool" },
+    "L": { "item": "minecraft:leather" },
+    "H": { "item": "minecraft:hay_block" }
+  },
+  "result": {
+    "item": "superwars:training_token",
+    "count": 3
+  }
+}

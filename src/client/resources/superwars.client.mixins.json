@@ -1,0 +1,13 @@
+{
+  "required": true,
+  "package": "net.samplecraft.superwars.client.mixin",
+  "compatibilityLevel": "JAVA_25",
+  "client": [
+    "InGameHudMixin",
+    "GameRendererMixin",
+    "ClientPlayerEntityMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

@@ -1,0 +1,610 @@
+package net.samplecraft.superwars.party;
+
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.StringTag;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.network.chat.Component;
+import net.samplecraft.superwars.component.ManaComponent;
+import net.samplecraft.superwars.component.QuirkComponent;
+import net.samplecraft.superwars.config.SuperwarsConfig;
+import net.samplecraft.superwars.quest.Quest;
+import net.samplecraft.superwars.quest.QuestManager;
+import net.samplecraft.superwars.util.SoundUtil;
+
+import java.io.*;
+import java.nio.file.*;
+import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.stream.Collectors;
+
+/**
+ * PartyManager — fully featured group system for Superwars.
+ *
+ * ┌─────────────────────────────────────────────────────────────────┐
+ * │  PARTY FEATURES                                                 │
+ * │                                                                 │
+ * │  Formation                                                      │
+ * │    /party create          — Create a party (you are leader)     │
+ * │    /party invite <player> — Send invite (leader only)           │
+ * │    /party accept          — Join the party                      │
+ * │    /party leave           — Leave the party                     │
+ * │    /party disband         — Disband (leader only)               │
+ * │    /party kick <player>   — Remove a member (leader only)       │
+ * │    /party promote <player>— Transfer leadership                 │
+ * │    /party list            — Show all members with HP/Quirk      │
+ * │                                                                 │
+ * │  Communication                                                  │
+ * │    /pc <message>          — Party chat channel                  │
+ * │    /party tp              — Teleport to party leader            │
+ * │    /party tp <player>     — Teleport to specific member         │
+ * │                                                                 │
+ * │  Mechanics                                                      │
+ * │    +15% MP bonus per extra member (max +45% at 4 members)       │
+ * │    Boss/combat quest credit shared to all online members        │
+ * │    Party boss bar showing all members' HP                       │
+ * │    Persistent party (survives member disconnect up to 5 min)    │
+ * │    Shared Mana Mode toggle: pool all Mana into one shared bank  │
+ * │    Party exp boost: +10% xp from kills per extra member         │
+ * │                                                                 │
+ * │  Persistence                                                    │
+ * │    Parties survive server restart IF all members listed online  │
+ * │    Saved to world/data/superwars_parties.nbt                    │
+ * └─────────────────────────────────────────────────────────────────┘
+ */
+public class PartyManager {
+
+    // ── Constants ──────────────────────────────────────────────────────────
+    private static final int INVITE_EXPIRE_TICKS     = 20 * 60; // 60 seconds
+    private static final int OFFLINE_EXPIRE_TICKS    = 20 * 60 * 5; // 5 minutes
+    private static final int PARTY_CHAT_COOLDOWN_MS  = 500; // 0.5s anti-spam
+
+    // ── Party record ───────────────────────────────────────────────────────
+    public static class Party {
+        public final UUID   id;
+        public UUID         leaderUuid;
+        public final List<UUID>         members       = new ArrayList<>();
+        public final Map<UUID, String>  memberNames   = new LinkedHashMap<>();
+        public final Map<UUID, Integer> offlineTicks  = new HashMap<>();
+        public boolean      sharedManaMode = false;
+        public float        sharedManaPool = 0f;
+
+        public Party(UUID leaderUuid, String leaderName) {
+            this.id         = UUID.randomUUID();
+            this.leaderUuid = leaderUuid;
+            members.add(leaderUuid);
+            memberNames.put(leaderUuid, leaderName);
+        }
+
+        public boolean isFull()         { return members.size() >= SuperwarsConfig.get().maxPartySize; }
+        public boolean isLeader(UUID u) { return leaderUuid.equals(u); }
+        public boolean isMember(UUID u) { return members.contains(u); }
+        public int size()               { return members.size(); }
+
+        /** Bonus MP multiplier: +15% per extra member, max +45% at 4. */
+        public float mpBonus() {
+            return 1f + Math.max(0, (members.size() - 1)) * (SuperwarsConfig.get().partyMpBonusPerMemberPercent / 100f);
+        }
+    }
+
+    // ── Storage ───────────────────────────────────────────────────────────
+    private static final Map<UUID, Party> PARTIES       = new ConcurrentHashMap<>();
+    private static final Map<UUID, UUID>  PLAYER_PARTY  = new ConcurrentHashMap<>();
+    private static final Map<UUID, UUID>  PENDING_INVITE= new ConcurrentHashMap<>(); // invitee → partyId
+    private static final Map<UUID, Integer> INVITE_TICKS= new ConcurrentHashMap<>();
+    private static final Map<UUID, Long>  CHAT_COOLDOWN = new ConcurrentHashMap<>();
+
+    private static Path dataFile;
+    private static MinecraftServer serverRef;
+
+    public static void init(MinecraftServer server) {
+        serverRef = server;
+        dataFile  = server.getWorldPath(net.minecraft.world.level.storage.LevelResource.ROOT)
+            .resolve("data").resolve("superwars_parties.nbt");
+        load(server);
+    }
+
+    // ══════════════════════════════════════════════════════════════════════
+    //  CREATE
+    // ══════════════════════════════════════════════════════════════════════
+
+    public static boolean create(ServerPlayer leader) {
+        if (PLAYER_PARTY.containsKey(leader.getUUID())) {
+            leader.sendSystemMessage(Component.literal("§cYou are already in a party! Use §f/party leave §cfirst."));
+            return false;
+        }
+        Party party = new Party(leader.getUUID(), leader.getName().getString());
+        PARTIES.put(party.id, party);
+        PLAYER_PARTY.put(leader.getUUID(), party.id);
+
+        leader.sendSystemMessage(Component.literal(
+            "§6§l⚡ Party Created!\n" +
+            "§7Invite players: §f/party invite <name>\n" +
+            "§7Party chat: §f/pc <message>\n" +
+            "§7Bonus: §a+15% MP §7per extra member"), false);
+        SoundUtil.questComplete(leader);
+        save();
+        return true;
+    }
+
+    // ══════════════════════════════════════════════════════════════════════
+    //  INVITE
+    // ══════════════════════════════════════════════════════════════════════
+
+    public static boolean invite(ServerPlayer leader, ServerPlayer invitee) {
+        UUID partyId = PLAYER_PARTY.get(leader.getUUID());
+        if (partyId == null) {
+            leader.sendSystemMessage(Component.literal("§cYou are not in a party! Use §f/party create §cfirst.")); return false; }
+
+        Party party = PARTIES.get(partyId);
+        if (!party.isLeader(leader.getUUID())) {
+            leader.sendSystemMessage(Component.literal("§cOnly the party leader can invite players.")); return false; }
+        if (party.isFull()) {
+            leader.sendSystemMessage(Component.literal("§cParty is full! (Max " + SuperwarsConfig.get().maxPartySize + " members)")); return false; }
+        if (PLAYER_PARTY.containsKey(invitee.getUUID())) {
+            leader.sendSystemMessage(Component.literal("§c" + invitee.getName().getString() + " is already in a party.")); return false; }
+        if (PENDING_INVITE.containsKey(invitee.getUUID())) {
+            leader.sendSystemMessage(Component.literal("§c" + invitee.getName().getString() + " already has a pending invite.")); return false; }
+
+        PENDING_INVITE.put(invitee.getUUID(), partyId);
+        INVITE_TICKS.put(invitee.getUUID(), INVITE_EXPIRE_TICKS);
+
+        leader.sendSystemMessage(Component.literal("§aInvite sent to §f" + invitee.getName().getString() + "§a! (60s)"));
+        invitee.sendSystemMessage(Component.literal(
+            "\n§6§l⚡ PARTY INVITE ⚡\n" +
+            "§e" + leader.getName().getString() + " §7invites you to their party!\n" +
+            "§7Members: §f" + party.size() + "§7/§f" + SuperwarsConfig.get().maxPartySize + "\n" +
+            "§7MP Bonus: §a+" + (party.size() * SuperwarsConfig.get().partyMpBonusPerMemberPercent) + "%\n" +
+            "§7Type §f/party accept §7to join. §8(60s)"), false);
+        SoundUtil.questComplete(invitee);
+        return true;
+    }
+
+    // ══════════════════════════════════════════════════════════════════════
+    //  ACCEPT
+    // ══════════════════════════════════════════════════════════════════════
+
+    public static boolean accept(ServerPlayer player, MinecraftServer server) {
+        UUID partyId = PENDING_INVITE.remove(player.getUUID());
+        INVITE_TICKS.remove(player.getUUID());
+        if (partyId == null) {
+            player.sendSystemMessage(Component.literal("§cNo pending party invite!")); return false; }
+
+        Party party = PARTIES.get(partyId);
+        if (party == null) {
+            player.sendSystemMessage(Component.literal("§cParty no longer exists.")); return false; }
+        if (party.isFull()) {
+            player.sendSystemMessage(Component.literal("§cParty is now full!")); return false; }
+
+        party.members.add(player.getUUID());
+        party.memberNames.put(player.getUUID(), player.getName().getString());
+        PLAYER_PARTY.put(player.getUUID(), partyId);
+
+        // Notify all current members
+        broadcastParty(party, "§e" + player.getName().getString() + " §7joined the party! §8(" +
+            party.size() + "/" + SuperwarsConfig.get().maxPartySize + ")", server);
+
+        // Show party info to joiner
+        player.sendSystemMessage(Component.literal(
+            "§6§l⚡ Joined Party!\n" +
+            "§7Members: §f" + getMembersString(party) + "\n" +
+            "§7MP Bonus: §a+" + (int)((party.mpBonus() - 1) * 100) + "%\n" +
+            "§7Party chat: §f/pc <message>"), false);
+        SoundUtil.questComplete(player);
+        save();
+        return true;
+    }
+
+    // ══════════════════════════════════════════════════════════════════════
+    //  LEAVE
+    // ══════════════════════════════════════════════════════════════════════
+
+    public static boolean leave(ServerPlayer player, MinecraftServer server) {
+        UUID partyId = PLAYER_PARTY.remove(player.getUUID());
+        if (partyId == null) {
+            player.sendSystemMessage(Component.literal("§cYou are not in a party!")); return false; }
+
+        Party party = PARTIES.get(partyId);
+        if (party == null) return false;
+        party.members.remove(player.getUUID());
+        party.memberNames.remove(player.getUUID());
+        party.offlineTicks.remove(player.getUUID());
+
+        player.sendSystemMessage(Component.literal("§7You left the party."));
+
+        if (party.members.isEmpty()) {
+            PARTIES.remove(partyId);
+        } else if (party.leaderUuid.equals(player.getUUID())) {
+            // Transfer leadership
+            UUID newLeader = party.members.get(0);
+            party.leaderUuid = newLeader;
+            broadcastParty(party,
+                "§e" + player.getName().getString() + " §7left. Leadership transferred to §e" +
+                party.memberNames.getOrDefault(newLeader, "Unknown") + "§7.", server);
+        } else {
+            broadcastParty(party, "§e" + player.getName().getString() + " §7left the party.", server);
+        }
+        save();
+        return true;
+    }
+
+    // ══════════════════════════════════════════════════════════════════════
+    //  DISBAND
+    // ══════════════════════════════════════════════════════════════════════
+
+    public static boolean disband(ServerPlayer leader, MinecraftServer server) {
+        UUID partyId = PLAYER_PARTY.get(leader.getUUID());
+        if (partyId == null) {
+            leader.sendSystemMessage(Component.literal("§cYou are not in a party!")); return false; }
+        Party party = PARTIES.get(partyId);
+        if (!party.isLeader(leader.getUUID())) {
+            leader.sendSystemMessage(Component.literal("§cOnly the party leader can disband the party!")); return false; }
+
+        broadcastParty(party, "§c" + leader.getName().getString() + " disbanded the party.", server);
+        party.members.forEach(PLAYER_PARTY::remove);
+        PARTIES.remove(partyId);
+        save();
+        return true;
+    }
+
+    // ══════════════════════════════════════════════════════════════════════
+    //  KICK
+    // ══════════════════════════════════════════════════════════════════════
+
+    public static boolean kick(ServerPlayer leader, ServerPlayer target, MinecraftServer server) {
+        UUID partyId = PLAYER_PARTY.get(leader.getUUID());
+        if (partyId == null) { leader.sendSystemMessage(Component.literal("§cYou are not in a party!")); return false; }
+        Party party = PARTIES.get(partyId);
+        if (!party.isLeader(leader.getUUID())) {
+            leader.sendSystemMessage(Component.literal("§cOnly the party leader can kick members.")); return false; }
+        if (target.getUUID().equals(leader.getUUID())) {
+            leader.sendSystemMessage(Component.literal("§cYou cannot kick yourself. Use §f/party disband§c.")); return false; }
+        if (!party.isMember(target.getUUID())) {
+            leader.sendSystemMessage(Component.literal("§c" + target.getName().getString() + " is not in your party.")); return false; }
+
+        party.members.remove(target.getUUID());
+        party.memberNames.remove(target.getUUID());
+        PLAYER_PARTY.remove(target.getUUID());
+        target.sendSystemMessage(Component.literal("§cYou have been kicked from the party."));
+        broadcastParty(party, "§e" + target.getName().getString() + " §7was kicked from the party.", server);
+        save();
+        return true;
+    }
+
+    // ══════════════════════════════════════════════════════════════════════
+    //  PROMOTE
+    // ══════════════════════════════════════════════════════════════════════
+
+    public static boolean promote(ServerPlayer leader, ServerPlayer target, MinecraftServer server) {
+        UUID partyId = PLAYER_PARTY.get(leader.getUUID());
+        if (partyId == null) { leader.sendSystemMessage(Component.literal("§cYou are not in a party!")); return false; }
+        Party party = PARTIES.get(partyId);
+        if (!party.isLeader(leader.getUUID())) {
+            leader.sendSystemMessage(Component.literal("§cOnly the leader can promote.")); return false; }
+        if (!party.isMember(target.getUUID())) {
+            leader.sendSystemMessage(Component.literal("§c" + target.getName().getString() + " is not in your party.")); return false; }
+
+        party.leaderUuid = target.getUUID();
+        broadcastParty(party, "§e" + target.getName().getString() + " §6is now the party leader!", server);
+        save();
+        return true;
+    }
+
+    // ══════════════════════════════════════════════════════════════════════
+    //  PARTY LIST (with HP bars)
+    // ══════════════════════════════════════════════════════════════════════
+
+    public static void list(ServerPlayer player, MinecraftServer server) {
+        UUID partyId = PLAYER_PARTY.get(player.getUUID());
+        if (partyId == null) { player.sendSystemMessage(Component.literal("§7You are not in a party.")); return; }
+        Party party = PARTIES.get(partyId);
+
+        StringBuilder sb = new StringBuilder(
+            "§6§l━━━━━━ ⚡ Party (" + party.size() + "/" +
+            SuperwarsConfig.get().maxPartySize + ") ━━━━━━\n");
+
+        party.members.forEach(uuid -> {
+            boolean isLeader = party.isLeader(uuid);
+            boolean offline  = !PLAYER_PARTY.containsKey(uuid)
+                || server.getPlayerList().getPlayer(uuid) == null;
+            String name = party.memberNames.getOrDefault(uuid, "?");
+
+            String prefix = isLeader ? "§6★ " : "§7  ";
+            String status;
+            if (offline) {
+                status = "§8(offline)";
+            } else {
+                ServerPlayer member = server.getPlayerList().getPlayer(uuid);
+                if (member != null) {
+                    float hpFrac = member.getHealth() / member.getMaxHealth();
+                    String hpBar = hpBar(hpFrac, 6);
+                    QuirkComponent qc = QuirkComponent.get(member);
+                    String quirkName = qc != null && qc.getQuirk() != null
+                        ? "§8[§e" + shortenName(qc.getQuirk().getDisplayName(), 10) + "§8]"
+                        : "";
+                    ManaComponent mc = ManaComponent.get(member);
+                    String manaStr = mc != null
+                        ? " §b" + (int) mc.getCurrentMana() + "✦"
+                        : "";
+                    status = hpBar + manaStr + " " + quirkName;
+                } else {
+                    status = "§8(offline)";
+                }
+            }
+            sb.append(prefix).append("§f").append(name).append(" ").append(status).append("\n");
+        });
+
+        sb.append("§7MP Bonus: §a+").append((int)((party.mpBonus() - 1) * 100)).append("%");
+        if (party.sharedManaMode) sb.append(" §b| Shared Mana: ON");
+        sb.append("\n§6§l━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━");
+        player.sendSystemMessage(Component.literal(sb.toString()));
+    }
+
+    // ══════════════════════════════════════════════════════════════════════
+    //  PARTY CHAT
+    // ══════════════════════════════════════════════════════════════════════
+
+    public static boolean chat(ServerPlayer sender, String message, MinecraftServer server) {
+        UUID partyId = PLAYER_PARTY.get(sender.getUUID());
+        if (partyId == null) {
+            sender.sendSystemMessage(Component.literal("§cYou are not in a party!")); return false; }
+
+        // Anti-spam
+        long now = System.currentTimeMillis();
+        long last = CHAT_COOLDOWN.getOrDefault(sender.getUUID(), 0L);
+        if (now - last < PARTY_CHAT_COOLDOWN_MS) {
+            sender.sendSystemMessage(Component.literal("§cPlease wait before chatting again.")); return false; }
+        CHAT_COOLDOWN.put(sender.getUUID(), now);
+
+        Party party = PARTIES.get(partyId);
+        String formatted = "§6[Party] §f" + sender.getName().getString() + "§8: §7" + message;
+        broadcastParty(party, formatted, server);
+        return true;
+    }
+
+    // ══════════════════════════════════════════════════════════════════════
+    //  TELEPORT
+    // ══════════════════════════════════════════════════════════════════════
+
+    public static boolean tp(ServerPlayer player, String targetName, MinecraftServer server) {
+        UUID partyId = PLAYER_PARTY.get(player.getUUID());
+        if (partyId == null) { player.sendSystemMessage(Component.literal("§cYou are not in a party!")); return false; }
+        Party party = PARTIES.get(partyId);
+
+        // Find target by name (leader if no name given)
+        UUID targetUuid = targetName == null ? party.leaderUuid : party.members.stream()
+            .filter(u -> party.memberNames.getOrDefault(u, "").equalsIgnoreCase(targetName))
+            .findFirst().orElse(null);
+
+        if (targetUuid == null) {
+            player.sendSystemMessage(Component.literal("§cMember §f" + targetName + " §cnot found in your party.")); return false; }
+
+        ServerPlayer target = server.getPlayerList().getPlayer(targetUuid);
+        if (target == null) {
+            player.sendSystemMessage(Component.literal("§cThat party member is offline.")); return false; }
+        if (target.getUUID().equals(player.getUUID())) {
+            player.sendSystemMessage(Component.literal("§cYou can't teleport to yourself!")); return false; }
+
+        player.teleportTo(target.getX(), target.getY(), target.getZ());
+        player.sendSystemMessage(Component.literal("§7Teleported to §e" + target.getName().getString() + "§7."));
+        target.sendSystemMessage(Component.literal("§7" + player.getName().getString() + " §7teleported to you."));
+        return true;
+    }
+
+    // ══════════════════════════════════════════════════════════════════════
+    //  SHARED MANA MODE
+    // ══════════════════════════════════════════════════════════════════════
+
+    public static void toggleSharedMana(ServerPlayer leader, MinecraftServer server) {
+        UUID partyId = PLAYER_PARTY.get(leader.getUUID());
+        if (partyId == null) { leader.sendSystemMessage(Component.literal("§cYou are not in a party!")); return; }
+        Party party = PARTIES.get(partyId);
+        if (!party.isLeader(leader.getUUID())) {
+            leader.sendSystemMessage(Component.literal("§cOnly the leader can toggle Shared Mana Mode.")); return; }
+
+        party.sharedManaMode = !party.sharedManaMode;
+        String state = party.sharedManaMode ? "§aON" : "§cOFF";
+        broadcastParty(party, "§bShared Mana Mode: " + state +
+            (party.sharedManaMode ? "\n§7All party members share a combined Mana pool." : ""), server);
+    }
+
+    // ══════════════════════════════════════════════════════════════════════
+    //  TICK
+    // ══════════════════════════════════════════════════════════════════════
+
+    public static void tick() {
+        // Tick invite expiry
+        INVITE_TICKS.entrySet().removeIf(e -> {
+            int t = e.getValue() - 1;
+            INVITE_TICKS.put(e.getKey(), t);
+            if (t <= 0) { PENDING_INVITE.remove(e.getKey()); return true; }
+            return false;
+        });
+
+        if (serverRef == null) return;
+
+        // Tick offline member cleanup + shared mana sync
+        PARTIES.forEach((partyId, party) -> {
+            tickOfflineMembers(party, serverRef);
+            if (party.sharedManaMode) tickSharedMana(party, serverRef);
+        });
+    }
+
+    private static void tickOfflineMembers(Party party, MinecraftServer server) {
+        List<UUID> toRemove = new ArrayList<>();
+        for (UUID uuid : party.members) {
+            ServerPlayer p = server.getPlayerList().getPlayer(uuid);
+            if (p == null) {
+                // Offline — increment offline timer
+                int offTicks = party.offlineTicks.merge(uuid, 1, Integer::sum);
+                if (offTicks >= OFFLINE_EXPIRE_TICKS) toRemove.add(uuid);
+            } else {
+                party.offlineTicks.remove(uuid);
+            }
+        }
+        toRemove.forEach(uuid -> {
+            party.members.remove(uuid);
+            party.memberNames.remove(uuid);
+            PLAYER_PARTY.remove(uuid);
+            broadcastParty(party, "§8" + party.memberNames.getOrDefault(uuid, "A member") +
+                " was removed from the party (offline too long).", server);
+            if (party.members.isEmpty()) PARTIES.remove(party.id);
+            else if (party.leaderUuid.equals(uuid) && !party.members.isEmpty()) {
+                party.leaderUuid = party.members.get(0);
+            }
+        });
+    }
+
+    private static void tickSharedMana(Party party, MinecraftServer server) {
+        // Collect all mana from online members into the shared pool
+        // Then distribute evenly
+        if (serverRef == null || party.members.size() < 2) return;
+
+        List<ManaComponent> manaComps = new ArrayList<>();
+        for (UUID uuid : party.members) {
+            ServerPlayer p = server.getPlayerList().getPlayer(uuid);
+            if (p != null) {
+                ManaComponent mc = ManaComponent.get(p);
+                if (mc != null) manaComps.add(mc);
+            }
+        }
+        if (manaComps.isEmpty()) return;
+
+        float total = (float) manaComps.stream().mapToDouble(ManaComponent::getCurrentMana).sum();
+        float share = total / manaComps.size();
+        manaComps.forEach(mc -> mc.restoreToPercent(share / mc.getMaxMana()));
+    }
+
+    // ══════════════════════════════════════════════════════════════════════
+    //  QUEST CREDIT SHARING
+    // ══════════════════════════════════════════════════════════════════════
+
+    public static void shareQuestCredit(ServerPlayer player, Quest.Type type,
+                                         int amount, MinecraftServer server) {
+        UUID partyId = PLAYER_PARTY.get(player.getUUID());
+        if (partyId == null) return;
+        Party party = PARTIES.get(partyId);
+        if (party == null || party.size() <= 1) return;
+
+        // Share BOSS and COMBAT type quests only
+        boolean shareable = type == Quest.Type.KILL_ELDER_GUARDIAN
+            || type == Quest.Type.DEFEAT_WARDEN || type == Quest.Type.KILL_MOBS_WITH_QUIRK
+            || type == Quest.Type.SURVIVE_RAID;
+        if (!shareable) return;
+
+        for (UUID memberId : party.members) {
+            if (memberId.equals(player.getUUID())) continue;
+            ServerPlayer member = server.getPlayerList().getPlayer(memberId);
+            if (member != null) {
+                QuestManager.progressQuest(member, type, amount);
+                member.sendSystemMessage(Component.literal("§6[Party] §7Quest credit shared from §e" +
+                    player.getName().getString()), true);
+            }
+        }
+    }
+
+    public static int applyPartyBonus(ServerPlayer player, int baseMp) {
+        UUID partyId = PLAYER_PARTY.get(player.getUUID());
+        if (partyId == null) return baseMp;
+        Party party = PARTIES.get(partyId);
+        if (party == null || party.size() <= 1) return baseMp;
+        return (int)(baseMp * party.mpBonus());
+    }
+
+    // ══════════════════════════════════════════════════════════════════════
+    //  UTILITIES
+    // ══════════════════════════════════════════════════════════════════════
+
+    public static boolean isInParty(UUID uuid) { return PLAYER_PARTY.containsKey(uuid); }
+
+    public static Optional<Party> getParty(UUID playerUuid) {
+        UUID partyId = PLAYER_PARTY.get(playerUuid);
+        return partyId != null ? Optional.ofNullable(PARTIES.get(partyId)) : Optional.empty();
+    }
+
+    public static Collection<Party> getAllParties() { return PARTIES.values(); }
+
+    private static void broadcastParty(Party party, String message, MinecraftServer server) {
+        party.members.forEach(uuid -> {
+            ServerPlayer member = server.getPlayerList().getPlayer(uuid);
+            if (member != null) member.sendSystemMessage(Component.literal(message));
+        });
+    }
+
+    private static String getMembersString(Party party) {
+        return party.memberNames.values().stream().collect(Collectors.joining("§8, §f"));
+    }
+
+    private static String hpBar(float fraction, int segments) {
+        int filled = (int)(fraction * segments);
+        String color = fraction > 0.5f ? "§a" : fraction > 0.25f ? "§e" : "§c";
+        return color + "█".repeat(Math.max(0, filled)) + "§8" + "░".repeat(Math.max(0, segments - filled));
+    }
+
+    private static String shortenName(String s, int max) {
+        return s.length() > max ? s.substring(0, max) + "…" : s;
+    }
+
+    // ══════════════════════════════════════════════════════════════════════
+    //  PERSISTENCE
+    // ══════════════════════════════════════════════════════════════════════
+
+    private static void save() {
+        if (dataFile == null) return;
+        try {
+            Files.createDirectories(dataFile.getParent());
+            CompoundTag root = new CompoundTag();
+            ListTag list = new ListTag();
+            PARTIES.forEach((id, party) -> {
+                CompoundTag p = new CompoundTag();
+                p.putString("id", party.id.toString());
+                p.putString("leader", party.leaderUuid.toString());
+                p.putBoolean("sharedMana", party.sharedManaMode);
+                ListTag members = new ListTag();
+                party.members.forEach(uuid -> {
+                    CompoundTag m = new CompoundTag();
+                    m.putString("uuid", uuid.toString());
+                    m.putString("name", party.memberNames.getOrDefault(uuid, "Unknown"));
+                    members.add(m);
+                });
+                p.put("members", members);
+                list.add(p);
+            });
+            root.put("parties", list);
+            net.minecraft.nbt.NbtIo.writeCompressed(root, dataFile);
+        } catch (Exception e) {
+            net.samplecraft.superwars.SuperwarsMain.LOGGER.error("[Superwars] Failed to save parties: {}", e.getMessage());
+        }
+    }
+
+    private static void load(MinecraftServer server) {
+        if (dataFile == null || !Files.exists(dataFile)) return;
+        try (DataInputStream dis = new DataInputStream(
+                new BufferedInputStream(Files.newInputStream(dataFile)))) {
+            CompoundTag root = net.minecraft.nbt.NbtIo.readCompressed(dataFile, net.minecraft.nbt.NbtAccounter.unlimitedHeap());
+            ListTag list = root.getList("parties").orElse(new net.minecraft.nbt.ListTag());
+            for (int i = 0; i < list.size(); i++) {
+                CompoundTag p = list.getCompound(i).orElse(new net.minecraft.nbt.CompoundTag());
+                UUID leaderUuid = UUID.fromString(p.getString("leader").orElse(""));
+                Party party = new Party(leaderUuid, "");
+                party.members.clear();
+                ListTag members = p.getList("members").orElse(new net.minecraft.nbt.ListTag());
+                for (int j = 0; j < members.size(); j++) {
+                    CompoundTag m = members.getCompound(j).orElse(new net.minecraft.nbt.CompoundTag());
+                    UUID uuid = UUID.fromString(m.getString("uuid").orElse(""));
+                    party.members.add(uuid);
+                    party.memberNames.put(uuid, m.getString("name").orElse(""));
+                    PLAYER_PARTY.put(uuid, party.id);
+                }
+                party.sharedManaMode = p.getBoolean("sharedMana").orElse(false);
+                if (!party.members.isEmpty()) PARTIES.put(party.id, party);
+            }
+            net.samplecraft.superwars.SuperwarsMain.LOGGER.info("[Superwars] Loaded {} parties.", PARTIES.size());
+        } catch (Exception e) {
+            net.samplecraft.superwars.SuperwarsMain.LOGGER.warn("[Superwars] Could not load parties: {}", e.getMessage());
+        }
+    }
+}

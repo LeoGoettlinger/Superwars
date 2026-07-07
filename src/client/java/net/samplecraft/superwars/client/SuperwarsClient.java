@@ -1,0 +1,222 @@
+package net.samplecraft.superwars.client;
+
+import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.api.EnvType;
+import net.fabricmc.api.Environment;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
+import net.minecraft.resources.Identifier;
+import io.netty.buffer.Unpooled;
+import net.minecraft.network.FriendlyByteBuf;
+import com.mojang.blaze3d.platform.InputConstants;
+import net.minecraft.client.KeyMapping;
+import org.lwjgl.glfw.GLFW;
+import net.samplecraft.superwars.client.animation.AbilityAnimationState;
+import net.samplecraft.superwars.client.hud.*;
+import net.samplecraft.superwars.client.state.ClientState;
+import net.samplecraft.superwars.network.SuperwarsNetwork;
+
+/**
+ * Client entry point — registers all keybinds, HUD layers, and tick handlers.
+ *
+ * Keybind layout:
+ *   F   → Primary Quirk ability
+ *   G   → Sub-ability 1
+ *   H   → Sub-ability 2
+ *   J   → Sub-ability 3
+ *   K   → Sub-ability 4
+ *   V   → Rasengan
+ *   B   → Chidori
+ *   N   → Shadow Clone
+ *   ,   → Domain Expansion: Infinite Void
+ *   .   → Domain Expansion: Malevolent Shrine
+ *   M   → Open Quest Menu
+ *
+ * All keybinds are configurable via Minecraft's built-in key bindings screen.
+ *
+ * HUD render order (bottom to top):
+ *   1. DomainExpansionOverlay  (fullscreen when domain is active)
+ *   2. ManaHud                 (below hunger bar)
+ *   3. QuirkHud                (bottom-right: name + cooldowns)
+ *   4. AbilityChargeHud        (near crosshair: charge progress)
+ */
+@Environment(EnvType.CLIENT)
+public class SuperwarsClient implements ClientModInitializer {
+
+    // ── Keybinds ──────────────────────────────────────────────────────────
+    public static KeyMapping PRIMARY_ABILITY;
+    public static KeyMapping SUB_ABILITY_1;
+    public static KeyMapping SUB_ABILITY_2;
+    public static KeyMapping SUB_ABILITY_3;
+    public static KeyMapping SUB_ABILITY_4;
+    public static KeyMapping UNIVERSAL_1;
+    public static KeyMapping UNIVERSAL_2;
+    public static KeyMapping UNIVERSAL_3;
+    public static KeyMapping UNIVERSAL_4;
+    public static KeyMapping UNIVERSAL_5;
+    public static KeyMapping OPEN_QUEST_MENU;
+
+    // Chargeable abilities (hold to charge)
+    private static final boolean[] IS_CHARGEABLE = {
+        true,  // primary — chargeable
+        false, // sub0
+        false, // sub1
+        false, // sub2
+        false, // sub3
+        true,  // ua0 — Rasengan (hold to charge)
+        true,  // ua1 — Chidori (must hold 0.75s)
+        false, // ua2 — Shadow Clone (tap)
+        true,  // ua3 — Infinite Void (hold 2s)
+        true   // ua4 — Malevolent Shrine (hold 2s)
+    };
+
+    private static final int[] HOLD_TICKS   = new int[10];
+    private static final boolean[] PREV_STATE = new boolean[10];
+
+    private static final String[] ABILITY_TYPES = {
+        "primary", "sub0", "sub1", "sub2", "sub3",
+        "ua0", "ua1", "ua2", "ua3", "ua4"
+    };
+
+    // ── Initialise ────────────────────────────────────────────────────────
+
+    @Override
+    public void onInitializeClient() {
+        registerKeybinds();
+        ClientNetworkHandlers.register();
+        net.samplecraft.superwars.client.particle.SuperwarsParticlesClient.register();
+        registerHud();
+        registerTickHandler();
+    }
+
+    private void registerKeybinds() {
+        final String cat = "key.superwars.category";
+        PRIMARY_ABILITY  = reg("primary_ability",            GLFW.GLFW_KEY_F,      cat);
+        SUB_ABILITY_1    = reg("sub_ability_1",              GLFW.GLFW_KEY_G,      cat);
+        SUB_ABILITY_2    = reg("sub_ability_2",              GLFW.GLFW_KEY_H,      cat);
+        SUB_ABILITY_3    = reg("sub_ability_3",              GLFW.GLFW_KEY_J,      cat);
+        SUB_ABILITY_4    = reg("sub_ability_4",              GLFW.GLFW_KEY_K,      cat);
+        UNIVERSAL_1      = reg("universal_rasengan",          GLFW.GLFW_KEY_V,     cat);
+        UNIVERSAL_2      = reg("universal_chidori",           GLFW.GLFW_KEY_B,     cat);
+        UNIVERSAL_3      = reg("universal_shadow_clone",      GLFW.GLFW_KEY_N,     cat);
+        UNIVERSAL_4      = reg("universal_infinite_void",     GLFW.GLFW_KEY_COMMA, cat);
+        UNIVERSAL_5      = reg("universal_malevolent_shrine", GLFW.GLFW_KEY_PERIOD,cat);
+        OPEN_QUEST_MENU  = reg("open_quest_menu",             GLFW.GLFW_KEY_M,     cat);
+    }
+
+    private KeyMapping reg(String id, int key, String cat) {
+        return KeyMappingHelper.registerKeyMapping(new KeyMapping(
+            "key.superwars." + id, InputUtil.Type.KEYSYM, key, cat));
+    }
+
+    private void registerHud() {
+        // HUD rendering is injected via InGameHudMixin (see mixin config)
+        // Additional HUD layers are registered here via the rendering event
+        net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback.EVENT.register((ctx, tickDelta) -> {
+            DomainExpansionOverlay.render(ctx, tickDelta);
+            ManaHud.render(ctx, tickDelta);
+            QuirkHud.render(ctx, tickDelta);
+            AbilityChargeHud.render(ctx, tickDelta);
+            AbilityAnimationState.tick(tickDelta.getLastFrameDuration());
+        });
+    }
+
+    private void registerTickHandler() {
+        KeyMapping[] keys = {
+            PRIMARY_ABILITY, SUB_ABILITY_1, SUB_ABILITY_2, SUB_ABILITY_3, SUB_ABILITY_4,
+            UNIVERSAL_1, UNIVERSAL_2, UNIVERSAL_3, UNIVERSAL_4, UNIVERSAL_5
+        };
+
+        ClientTickEvents.END_CLIENT_TICK.register(client -> {
+            if (client.player == null || client.currentScreen != null) return;
+
+            // Quest menu keybind
+            if (OPEN_QUEST_MENU.wasPressed()) {
+                ClientPlayNetworking.send(SuperwarsNetwork.OPEN_QUEST_MENU, new FriendlyByteBuf(Unpooled.buffer()));
+            }
+
+            for (int i = 0; i < keys.length; i++) {
+                KeyMapping kb  = keys[i];
+                boolean pressed = kb.isPressed();
+
+                if (pressed) {
+                    HOLD_TICKS[i]++;
+
+                    // Update charge HUD for chargeable abilities
+                    if (IS_CHARGEABLE[i]) {
+                        AbilityAnimationState.isCharging       = true;
+                        AbilityAnimationState.chargingAbilityId = ABILITY_TYPES[i];
+                        // Max charge time varies by ability
+                        int maxCharge = getMaxChargeTicks(i);
+                        AbilityAnimationState.chargeProgress   = Math.min(1f, HOLD_TICKS[i] / (float) maxCharge);
+                    }
+
+                } else if (PREV_STATE[i]) {
+                    // Key just released — send packet
+                    int held = HOLD_TICKS[i];
+                    HOLD_TICKS[i] = 0;
+
+                    // Reset charge display
+                    if (IS_CHARGEABLE[i]) {
+                        AbilityAnimationState.resetCharge();
+                    }
+
+                    // Client-side animation hints
+                    applyClientAnimation(i, held);
+
+                    // Send to server
+                    var buf = new FriendlyByteBuf(Unpooled.buffer());
+                    buf.writeUtf(ABILITY_TYPES[i]);
+                    buf.writeUtf("");
+                    buf.writeInt(held);
+                    ClientPlayNetworking.send(SuperwarsNetwork.ABILITY_ACTIVATE, buf);
+                }
+
+                PREV_STATE[i] = pressed;
+            }
+        });
+    }
+
+    private int getMaxChargeTicks(int abilityIndex) {
+        return switch (abilityIndex) {
+            case 0  -> 20;  // Primary: 1 second
+            case 5  -> 20;  // Rasengan: 1 second
+            case 6  -> 15;  // Chidori: 0.75 second
+            case 7  -> 40;  // Infinite Void: 2 seconds
+            case 8  -> 40;  // Malevolent Shrine: 2 seconds
+            default -> 20;
+        };
+    }
+
+    private void applyClientAnimation(int abilityIndex, int held) {
+        Minecraft client = net.minecraft.client.Minecraft.getInstance();
+        if (client.player == null) return;
+
+        String quirkId = ClientState.quirkId;
+
+        switch (abilityIndex) {
+            case 0 -> { // Primary
+                if ("one_for_all".equals(quirkId) || "all_might_ofa".equals(quirkId)) {
+                    AbilityAnimationState.triggerSmashFlash();
+                } else if ("electrification".equals(quirkId)) {
+                    AbilityAnimationState.triggerLightningFlash();
+                } else if ("engine".equals(quirkId)) {
+                    AbilityAnimationState.triggerSpeedFov(15f);
+                }
+            }
+            case 6 -> { // Chidori
+                if (held >= 15) AbilityAnimationState.triggerChidoriTilt();
+            }
+            case 7 -> { // Infinite Void
+                if (held >= 40) {
+                    ClientState.activeDomainEffect = "infinite_void";
+                    ClientState.voidWhiteIntensity = 0.05f;
+                }
+            }
+            case 8 -> { // Malevolent Shrine
+                if (held >= 40) ClientState.activeDomainEffect = "malevolent_shrine";
+            }
+        }
+    }
+}

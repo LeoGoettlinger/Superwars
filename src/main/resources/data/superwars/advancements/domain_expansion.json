@@ -1,0 +1,17 @@
+{
+  "display": {
+    "icon": { "item": "minecraft:ender_pearl" },
+    "title": { "text": "Domain Expansion" },
+    "description": { "text": "Unlock and activate a Domain Expansion ability." },
+    "show_toast": true,
+    "announce_to_chat": true,
+    "frame": "goal"
+  },
+  "parent": "superwars:first_activation",
+  "criteria": {
+    "domain": {
+      "trigger": "minecraft:used_ender_eye",
+      "conditions": {}
+    }
+  }
+}

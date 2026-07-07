@@ -1,0 +1,30 @@
+{
+  "type": "minecraft:entity",
+  "_comment": "This loot table is referenced by mob loot injection via FabricAPI LootTableEvents. Quirk Crystal has 0.5% chance to drop from any hostile mob.",
+  "pools": [
+    {
+      "rolls": 1,
+      "bonus_rolls": 0.0,
+      "entries": [
+        {
+          "type": "minecraft:item",
+          "name": "superwars:quirk_crystal",
+          "weight": 1,
+          "quality": 0,
+          "functions": [
+            {
+              "function": "minecraft:set_count",
+              "count": 1
+            }
+          ],
+          "conditions": [
+            {
+              "condition": "minecraft:random_chance",
+              "chance": 0.005
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

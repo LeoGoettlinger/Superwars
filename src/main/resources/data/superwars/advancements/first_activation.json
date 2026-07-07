@@ -1,0 +1,17 @@
+{
+  "display": {
+    "icon": { "item": "minecraft:nether_star" },
+    "title": { "text": "Plus Ultra!" },
+    "description": { "text": "Activate your Quirk for the first time." },
+    "show_toast": true,
+    "announce_to_chat": true,
+    "frame": "task"
+  },
+  "parent": "superwars:root",
+  "criteria": {
+    "use_quirk": {
+      "trigger": "minecraft:used_totem",
+      "conditions": {}
+    }
+  }
+}

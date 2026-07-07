@@ -1,0 +1,106 @@
+// ============================================================================
+//   SUPERWARS V3 — build.gradle
+//   Minecraft 26.1.2 | Fabric Loader 0.19.3 | Loom 1.17-SNAPSHOT | Java 25
+//
+//   Structure (REQUIRED for net.minecraft.client.* access):
+//     src/main/java  — server-side + shared code
+//     src/client/java — client-only code (HUDs, Screens, Mixins)
+// ============================================================================
+
+plugins {
+    id 'net.fabricmc.fabric-loom' version "${loom_version}"
+    id 'maven-publish'
+    id 'java'
+}
+
+version = project.mod_version
+group   = project.maven_group
+
+base {
+    archivesName = project.archives_base_name
+}
+
+repositories {
+    mavenCentral()
+    maven { url "https://maven.fabricmc.net/" }
+}
+
+loom {
+    splitEnvironmentSourceSets()
+
+    mods {
+        superwars {
+            sourceSet sourceSets.main
+            sourceSet sourceSets.client
+        }
+    }
+}
+
+dependencies {
+    minecraft "com.mojang:minecraft:${project.minecraft_version}"
+    implementation "net.fabricmc:fabric-loader:${project.loader_version}"
+    implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_version}"
+
+    // Database drivers (bundled via Jar-in-Jar)
+    implementation "org.xerial:sqlite-jdbc:3.45.3.0"
+    include        "org.xerial:sqlite-jdbc:3.45.3.0"
+    implementation "com.zaxxer:HikariCP:5.1.0"
+    include        "com.zaxxer:HikariCP:5.1.0"
+    implementation "com.mysql:mysql-connector-j:8.3.0"
+    include        "com.mysql:mysql-connector-j:8.3.0"
+    implementation "org.mariadb.jdbc:mariadb-java-client:3.3.3"
+    include        "org.mariadb.jdbc:mariadb-java-client:3.3.3"
+    implementation "redis.clients:jedis:5.1.2"
+    include        "redis.clients:jedis:5.1.2"
+
+    compileOnly    "net.luckperms:api:5.4"
+}
+
+processResources {
+    inputs.property "version",           project.version
+    inputs.property "minecraft_version", project.minecraft_version
+    inputs.property "loader_version",    project.loader_version
+    filesMatching("fabric.mod.json") {
+        expand(
+            version:           project.version,
+            minecraft_version: project.minecraft_version,
+            loader_version:    project.loader_version
+        )
+    }
+}
+
+tasks.withType(JavaCompile).configureEach {
+    it.options.release  = 25
+    it.options.encoding = 'UTF-8'
+}
+
+java {
+    withSourcesJar()
+    sourceCompatibility = JavaVersion.VERSION_25
+    targetCompatibility = JavaVersion.VERSION_25
+}
+
+jar {
+    from("LICENSE") {
+        rename { "${it}_${project.base.archivesName.get()}" }
+    }
+    manifest {
+        attributes(
+            "Implementation-Title":   "Superwars v3",
+            "Implementation-Version": project.version,
+            "Built-By":               "SampleCraft"
+        )
+    }
+}
+
+publishing {
+    publications {
+        mavenJava(MavenPublication) {
+            groupId    = project.maven_group
+            artifactId = project.archives_base_name
+            version    = project.version
+            from components.java
+        }
+    }
+    repositories { mavenLocal() }
+}

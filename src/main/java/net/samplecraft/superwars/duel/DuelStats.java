@@ -1,0 +1,230 @@
+package net.samplecraft.superwars.duel;
+
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.server.MinecraftServer;
+import net.samplecraft.superwars.SuperwarsMain;
+
+import java.io.*;
+import java.nio.file.*;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
+import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
+
+/**
+ * DuelStats — persistent per-player duel statistics and ELO ranking system.
+ *
+ * Tracks per player:
+ *   wins, losses, draws, total MP won, total MP lost,
+ *   peak damage dealt in a single hit, total damage dealt in duels,
+ *   longest win streak, current win streak,
+ *   ELO rating (starts at 1000, adjusted ±32 per result),
+ *   last 10 duel history entries.
+ *
+ * Data persisted to: world/data/superwars_duel_stats.nbt
+ *
+ * ELO formula (simplified):
+ *   K = 32
+ *   Expected = 1 / (1 + 10^((opponentElo - playerElo) / 400))
+ *   Delta = K * (result - Expected)    [result: 1=win, 0=loss, 0.5=draw]
+ */
+public class DuelStats {
+
+    private static final int BASE_ELO = 1000;
+    private static final int K_FACTOR = 32;
+
+    public record HistoryEntry(
+        String opponentName,
+        String result,      // "WIN", "LOSS", "DRAW"
+        int mpChange,
+        long timestamp
+    ) {
+        public String format() {
+            String col = switch (result) { case "WIN" -> "§a"; case "LOSS" -> "§c"; default -> "§e"; };
+            String time = DateTimeFormatter.ofPattern("MM/dd HH:mm")
+                .withZone(ZoneOffset.UTC).format(Instant.ofEpochMilli(timestamp));
+            String mpStr = mpChange >= 0 ? "§6+" + mpChange + " MP" : "§c" + mpChange + " MP";
+            return String.format("§7%s %s%s§7 vs §f%s §7(%s§7)", time, col, result, opponentName, mpStr);
+        }
+    }
+
+    public static class PlayerDuelStats {
+        public int wins          = 0;
+        public int losses        = 0;
+        public int draws         = 0;
+        public int elo           = BASE_ELO;
+        public int totalMpWon    = 0;
+        public int totalMpLost   = 0;
+        public float peakDamage  = 0f;
+        public float totalDamage = 0f;
+        public int winStreak     = 0;
+        public int bestStreak    = 0;
+        public final Deque<HistoryEntry> history = new ArrayDeque<>();
+
+        public int totalDuels()  { return wins + losses + draws; }
+        public float winRate()   { return totalDuels() == 0 ? 0f : 100f * wins / totalDuels(); }
+        public String rank()     { return eloToRank(elo); }
+
+        public String formatSummary(String playerName) {
+            return String.format(
+                "§6§l━━━━ ⚔ Duel Stats: %s §6§l━━━━\n" +
+                "§eELO: §f%d §8(%s§8)\n" +
+                "§eRecord: §a%dW §c%dL §e%dD §7(%.0f%% win rate)\n" +
+                "§eTotal Duels: §f%d\n" +
+                "§eMost MP Won: §6+%d  §eMost Lost: §c%d\n" +
+                "§ePeak Hit: §f%.1f♥\n" +
+                "§eWin Streak: §a%d §8(best: §a%d§8)\n" +
+                "§6§l━━━━━━━━━━━━━━━━━━━━━━━━━━",
+                playerName, elo, rank(),
+                wins, losses, draws, winRate(),
+                totalDuels(), totalMpWon, totalMpLost,
+                peakDamage, winStreak, bestStreak
+            );
+        }
+    }
+
+    private static final Map<UUID, PlayerDuelStats> STATS = new ConcurrentHashMap<>();
+    private static Path dataFile;
+
+    public static void init(MinecraftServer server) {
+        dataFile = server.getWorldPath(net.minecraft.world.level.storage.LevelResource.ROOT)
+            .resolve("data").resolve("superwars_duel_stats.nbt");
+        load();
+    }
+
+    public static PlayerDuelStats get(UUID uuid) {
+        return STATS.computeIfAbsent(uuid, k -> new PlayerDuelStats());
+    }
+
+    /** Record a duel result and update ELO for both players. */
+    public static void recordResult(
+            UUID winnerId, String winnerName,
+            UUID loserId,  String loserName,
+            boolean isDraw,
+            int winnerMpChange, int loserMpChange,
+            float winnerPeakDmg, float loserPeakDmg) {
+
+        PlayerDuelStats ws = get(winnerId);
+        PlayerDuelStats ls = get(loserId);
+
+        double winnerExpected = expected(ws.elo, ls.elo);
+        double loserExpected  = expected(ls.elo, ws.elo);
+        double winnerResult   = isDraw ? 0.5 : 1.0;
+        double loserResult    = isDraw ? 0.5 : 0.0;
+
+        int winnerEloDelta = (int) Math.round(K_FACTOR * (winnerResult - winnerExpected));
+        int loserEloDelta  = (int) Math.round(K_FACTOR * (loserResult  - loserExpected));
+
+        // Update winner
+        if (isDraw) { ws.draws++; ws.winStreak = 0; }
+        else        { ws.wins++;  ws.winStreak++; ws.bestStreak = Math.max(ws.bestStreak, ws.winStreak); }
+        ws.elo          = Math.max(0, ws.elo + winnerEloDelta);
+        ws.totalMpWon  += Math.max(0, winnerMpChange);
+        ws.peakDamage   = Math.max(ws.peakDamage, winnerPeakDmg);
+        ws.totalDamage += winnerPeakDmg;
+        addHistory(ws, loserName, isDraw ? "DRAW" : "WIN", winnerMpChange);
+
+        // Update loser
+        if (isDraw) { ls.draws++; ls.winStreak = 0; }
+        else        { ls.losses++; ls.winStreak = 0; }
+        ls.elo         = Math.max(0, ls.elo + loserEloDelta);
+        ls.totalMpLost+= Math.abs(Math.min(0, loserMpChange));
+        ls.peakDamage  = Math.max(ls.peakDamage, loserPeakDmg);
+        ls.totalDamage+= loserPeakDmg;
+        addHistory(ls, winnerName, isDraw ? "DRAW" : "LOSS", loserMpChange);
+
+        save();
+    }
+
+    private static void addHistory(PlayerDuelStats stats, String opponent, String result, int mpChange) {
+        stats.history.addLast(new HistoryEntry(opponent, result, mpChange, System.currentTimeMillis()));
+        while (stats.history.size() > 10) stats.history.pollFirst();
+    }
+
+    /** Get sorted ELO leaderboard from all stored players. */
+    public static List<Map.Entry<UUID, PlayerDuelStats>> getEloLeaderboard(int limit) {
+        return STATS.entrySet().stream()
+            .filter(e -> e.getValue().totalDuels() > 0)
+            .sorted((a, b) -> b.getValue().elo - a.getValue().elo)
+            .limit(limit)
+            .toList();
+    }
+
+    private static double expected(int playerElo, int opponentElo) {
+        return 1.0 / (1.0 + Math.pow(10, (opponentElo - playerElo) / 400.0));
+    }
+
+    private static String eloToRank(int elo) {
+        if (elo >= 2000) return "§6§lLEGEND";
+        if (elo >= 1700) return "§d§lDIAMOND";
+        if (elo >= 1400) return "§b§lPLATINUM";
+        if (elo >= 1200) return "§a§lGOLD";
+        if (elo >= 1000) return "§7§lSILVER";
+        return "§8§lBRONZE";
+    }
+
+    // ── Persistence ────────────────────────────────────────────────────────
+
+    private static void save() {
+        if (dataFile == null) return;
+        try {
+            Files.createDirectories(dataFile.getParent());
+            CompoundTag root = new CompoundTag();
+            ListTag players = new ListTag();
+            STATS.forEach((uuid, s) -> {
+                CompoundTag p = new CompoundTag();
+                p.putString("uuid", uuid.toString());
+                p.putInt("wins", s.wins); p.putInt("losses", s.losses); p.putInt("draws", s.draws);
+                p.putInt("elo", s.elo);
+                p.putInt("totalMpWon", s.totalMpWon); p.putInt("totalMpLost", s.totalMpLost);
+                p.putFloat("peakDamage", s.peakDamage); p.putFloat("totalDamage", s.totalDamage);
+                p.putInt("winStreak", s.winStreak); p.putInt("bestStreak", s.bestStreak);
+                ListTag hist = new ListTag();
+                s.history.forEach(h -> {
+                    CompoundTag e = new CompoundTag();
+                    e.putString("opp", h.opponentName()); e.putString("result", h.result());
+                    e.putInt("mp", h.mpChange()); e.putLong("ts", h.timestamp());
+                    hist.add(e);
+                });
+                p.put("history", hist);
+                players.add(p);
+            });
+            root.put("players", players);
+            net.minecraft.nbt.NbtIo.writeCompressed(root, dataFile);
+        } catch (Exception e) {
+            SuperwarsMain.LOGGER.error("[Superwars] Failed to save duel stats: {}", e.getMessage());
+        }
+    }
+
+    private static void load() {
+        if (dataFile == null || !Files.exists(dataFile)) return;
+        try (DataInputStream dis = new DataInputStream(
+                new BufferedInputStream(Files.newInputStream(dataFile)))) {
+            CompoundTag root = net.minecraft.nbt.NbtIo.readCompressed(dataFile, net.minecraft.nbt.NbtAccounter.unlimitedHeap());
+            ListTag players = root.getList("players").orElse(new net.minecraft.nbt.ListTag());
+            for (int i = 0; i < players.size(); i++) {
+                CompoundTag p = players.getCompound(i).orElse(new net.minecraft.nbt.CompoundTag());
+                UUID uuid = UUID.fromString(p.getString("uuid").orElse(""));
+                PlayerDuelStats s = new PlayerDuelStats();
+                s.wins = p.getInt("wins").orElse(0); s.losses = p.getInt("losses").orElse(0); s.draws = p.getInt("draws").orElse(0);
+                s.elo = p.getInt("elo").orElse(0); if (s.elo == 0) s.elo = BASE_ELO;
+                s.totalMpWon = p.getInt("totalMpWon").orElse(0); s.totalMpLost = p.getInt("totalMpLost").orElse(0);
+                s.peakDamage = p.getFloat("peakDamage").orElse(0f); s.totalDamage = p.getFloat("totalDamage").orElse(0f);
+                s.winStreak = p.getInt("winStreak").orElse(0); s.bestStreak = p.getInt("bestStreak").orElse(0);
+                ListTag hist = p.getList("history").orElse(new net.minecraft.nbt.ListTag());
+                for (int j = 0; j < hist.size(); j++) {
+                    CompoundTag e = hist.getCompound(j).orElse(new net.minecraft.nbt.CompoundTag());
+                    s.history.addLast(new HistoryEntry(
+                        e.getString("opp").orElse(""), e.getString("result").orElse(""),
+                        e.getInt("mp").orElse(0), e.getLong("ts").orElse(0L)));
+                }
+                STATS.put(uuid, s);
+            }
+            SuperwarsMain.LOGGER.info("[Superwars] Duel stats loaded for {} players.", STATS.size());
+        } catch (Exception e) {
+            SuperwarsMain.LOGGER.warn("[Superwars] Could not load duel stats: {}", e.getMessage());
+        }
+    }
+}

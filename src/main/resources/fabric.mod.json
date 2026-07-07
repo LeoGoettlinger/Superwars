@@ -1,0 +1,60 @@
+{
+  "schemaVersion": 1,
+  "id": "superwars",
+  "version": "${version}",
+  "name": "Superwars v3",
+  "description": "Anime-inspired superhero mod \u2014 My Hero Academia + Naruto + Jujutsu Kaisen powers for SampleCraft.",
+  "authors": [
+    "SampleCraft"
+  ],
+  "contact": {
+    "homepage": "https://samplecraft.net",
+    "issues": "https://samplecraft.net/superwars/issues",
+    "sources": "https://github.com/samplecraft/superwars"
+  },
+  "license": "MIT",
+  "icon": "assets/superwars/icon.png",
+  "environment": "*",
+  "entrypoints": {
+    "main": [
+      "net.samplecraft.superwars.SuperwarsMain"
+    ],
+    "client": [
+      "net.samplecraft.superwars.client.SuperwarsClient"
+    ]
+  },
+  "mixins": [
+    "superwars.mixins.json",
+    {
+      "config": "superwars.client.mixins.json",
+      "environment": "client"
+    }
+  ],
+  "accessWidener": "superwars.accesswidener",
+  "depends": {
+    "fabricloader": ">=0.19.2",
+    "fabric-api": "*",
+    "minecraft": "~26.1.2"
+  },
+  "suggests": {
+    "modmenu": "*",
+    "luckperms": ">=5.4"
+  },
+  "breaks": {},
+  "custom": {
+    "luckperms:permissions": {
+      "default_player_permissions": [
+        "superwars.use",
+        "superwars.quests",
+        "superwars.stats",
+        "superwars.stats.others",
+        "superwars.duel",
+        "superwars.duel.spectate",
+        "superwars.party",
+        "superwars.training",
+        "superwars.upgrades",
+        "superwars.quirk.reroll"
+      ]
+    }
+  }
+}
