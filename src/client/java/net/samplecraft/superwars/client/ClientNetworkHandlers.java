@@ -10,6 +10,7 @@ import net.samplecraft.superwars.client.state.ClientState;
 import net.samplecraft.superwars.network.SuperwarsNetwork;
 import net.samplecraft.superwars.quest.Quest;
 
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -43,8 +44,8 @@ public class ClientNetworkHandlers {
         ClientPlayNetworking.registerGlobalReceiver(SuperwarsNetwork.type(SuperwarsNetwork.SYNC_QUIRK), (payload, ctx) -> {
             FriendlyByteBuf buf = new FriendlyByteBuf(io.netty.buffer.Unpooled.wrappedBuffer(payload.data()));
             net.minecraft.client.Minecraft client = ctx.client();
-            String quirkId    = buf.readString();
-            String quirkName  = buf.readString(); // ← now populated
+            String quirkId    = buf.readString(32767, StandardCharsets.UTF_8);
+            String quirkName  = buf.readString(32767, StandardCharsets.UTF_8); // ← now populated
             int    quirkLevel = buf.readInt();
             int    magicPoints= buf.readInt();
             int    primaryCd  = buf.readInt();
@@ -53,7 +54,7 @@ public class ClientNetworkHandlers {
             int[]    subCds   = new int[subCount];
             int[]    subLvls  = new int[subCount];
             for (int i = 0; i < subCount; i++) {
-                subIds[i]  = buf.readString();
+                subIds[i]  = buf.readString(32767, StandardCharsets.UTF_8);
                 subCds[i]  = buf.readInt();
                 subLvls[i] = buf.readInt();
             }
@@ -79,7 +80,7 @@ public class ClientNetworkHandlers {
         ClientPlayNetworking.registerGlobalReceiver(SuperwarsNetwork.type(SuperwarsNetwork.DOMAIN_EFFECT), (payload, ctx) -> {
             FriendlyByteBuf buf = new FriendlyByteBuf(io.netty.buffer.Unpooled.wrappedBuffer(payload.data()));
             net.minecraft.client.Minecraft client = ctx.client();
-            String type   = buf.readString();
+            String type   = buf.readString(32767, StandardCharsets.UTF_8);
             float x       = buf.readFloat();
             float y       = buf.readFloat();
             float z       = buf.readFloat();
@@ -97,7 +98,7 @@ public class ClientNetworkHandlers {
         ClientPlayNetworking.registerGlobalReceiver(SuperwarsNetwork.type(SuperwarsNetwork.SCREEN_EFFECT), (payload, ctx) -> {
             FriendlyByteBuf buf = new FriendlyByteBuf(io.netty.buffer.Unpooled.wrappedBuffer(payload.data()));
             net.minecraft.client.Minecraft client = ctx.client();
-            String effectId = buf.readString();
+            String effectId = buf.readString(32767, StandardCharsets.UTF_8);
             float intensity = buf.readFloat();
             client.execute(() -> {
                 if ("void_white".equals(effectId)) {
@@ -112,7 +113,7 @@ public class ClientNetworkHandlers {
         ClientPlayNetworking.registerGlobalReceiver(SuperwarsNetwork.type(net.samplecraft.superwars.network.StatsPackets.STATS_RESPONSE), (payload, ctx) -> {
             FriendlyByteBuf buf = new FriendlyByteBuf(io.netty.buffer.Unpooled.wrappedBuffer(payload.data()));
             net.minecraft.client.Minecraft client = ctx.client();
-            String content    = buf.readString(32767);
+            String content    = buf.readString(32767, StandardCharsets.UTF_8);
             boolean adminView = buf.readBoolean();
             client.execute(() ->
                 net.samplecraft.superwars.client.screen.StatsScreen.open(content, adminView));
@@ -122,7 +123,7 @@ public class ClientNetworkHandlers {
         ClientPlayNetworking.registerGlobalReceiver(SuperwarsNetwork.type(net.samplecraft.superwars.network.StatsPackets.LEADERBOARD_RESPONSE), (payload, ctx) -> {
             FriendlyByteBuf buf = new FriendlyByteBuf(io.netty.buffer.Unpooled.wrappedBuffer(payload.data()));
             net.minecraft.client.Minecraft client = ctx.client();
-            String content = buf.readString(32767);
+            String content = buf.readString(32767, StandardCharsets.UTF_8);
             client.execute(() ->
                 net.samplecraft.superwars.client.screen.StatsScreen.open(content, false));
         });
@@ -139,9 +140,9 @@ public class ClientNetworkHandlers {
 
             List<QuestMenuScreen.QuestData> quests = new ArrayList<>();
             for (int i = 0; i < questCount; i++) {
-                String id      = buf.readString();
-                String name    = buf.readString();
-                String desc    = buf.readString();
+                String id      = buf.readString(32767, StandardCharsets.UTF_8);
+                String name    = buf.readString(32767, StandardCharsets.UTF_8);
+                String desc    = buf.readString(32767, StandardCharsets.UTF_8);
                 int progress   = buf.readInt();
                 int target     = buf.readInt();
                 int reward     = buf.readInt();
@@ -150,14 +151,14 @@ public class ClientNetworkHandlers {
                 quests.add(new QuestMenuScreen.QuestData(id,name,desc,progress,target,reward,done,weekly));
             }
 
-            String quirkId  = buf.readString();
+            String quirkId  = buf.readString(32767, StandardCharsets.UTF_8);
             int quirkLevel  = buf.readInt();
             int poolLv      = buf.readInt();
             int regenLv     = buf.readInt();
             int effLv       = buf.readInt();
 
             client.execute(() -> {
-                client.setScreen(new QuestMenuScreen(mp, mana, maxMana, quests,
+                client.setScreenAndShow(new QuestMenuScreen(mp, mana, maxMana, quests,
                     quirkId, quirkLevel, poolLv, regenLv, effLv));
             });
         });

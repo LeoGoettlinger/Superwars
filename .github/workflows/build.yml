@@ -64,7 +64,10 @@ jobs:
           targets = {
               "Font": ("net.minecraft.client.gui.Font", ("width(",)),
               "Minecraft": ("net.minecraft.client.Minecraft", ("screen", "Screen", "setScreen")),
-              "Screen": ("net.minecraft.client.gui.screens.Screen", ("keyPressed", "clear", "close", "pause", "extractRenderState", "renderBackground")),
+              "Screen": ("net.minecraft.client.gui.screens.Screen", ("keyPressed", "mouseScrolled", "clear", "close", "pause", "extractRenderState", "renderBackground")),
+              "SingleQuadParticle": ("net.minecraft.client.particle.SingleQuadParticle", ("getLayer",)),
+              "ParticleRenderType": ("net.minecraft.client.particle.ParticleRenderType", ()),
+              "ParticleLayer": ("net.minecraft.client.particle.ParticleRenderType", ("public", "static")),
               "ButtonBuilder": ("net.minecraft.client.gui.components.Button$Builder", ("bounds(", "dimensions(", "size(", "pos(", "build(")),
               "KeyEvent": ("net.minecraft.client.input.KeyEvent", ()),
               "Particle": ("net.minecraft.client.particle.Particle", ("getLayer",)),

@@ -8,6 +8,7 @@ import net.minecraft.client.particle.ParticleProvider;
 import net.minecraft.client.particle.Particle;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.particles.SimpleParticleType;
+import net.minecraft.util.RandomSource;
 
 /**
  * QuirkSparkParticle — a fast, bright spark with a coloured fade tail.
@@ -30,8 +31,8 @@ public class QuirkSparkParticle extends SingleQuadParticle {
 
     protected QuirkSparkParticle(ClientLevel world, double x, double y, double z,
                                   double vx, double vy, double vz,
-                                  SpriteSet sprites) {
-        super(world, x, y, z, sprites.get(world.random));
+                                  SpriteSet sprites, RandomSource random) {
+        super(world, x, y, z, sprites.get(random));
 
         // Colour from velocity channels (re-used as RGB hint 0-1)
         this.rCol = (float) Math.max(0.1, Math.abs(vx));
@@ -39,16 +40,16 @@ public class QuirkSparkParticle extends SingleQuadParticle {
         this.bCol = (float) Math.max(0.1, Math.abs(vz));
         this.alpha = 1.0f;
 
-        this.lifetime = 8 + world.random.nextInt(8);
-        this.quadSize = 0.05f + world.random.nextFloat() * 0.08f;
+        this.lifetime = 8 + random.nextInt(8);
+        this.quadSize = 0.05f + random.nextFloat() * 0.08f;
         this.initialScale = this.quadSize;
 
         this.gravity = -0.02f; // floats upward
         this.hasPhysics = false;
 
-        this.xd = (world.random.nextDouble() - 0.5) * 0.04;
-        this.yd = world.random.nextDouble() * 0.06 + 0.01;
-        this.zd = (world.random.nextDouble() - 0.5) * 0.04;
+        this.xd = (random.nextDouble() - 0.5) * 0.04;
+        this.yd = random.nextDouble() * 0.06 + 0.01;
+        this.zd = (random.nextDouble() - 0.5) * 0.04;
     }
 
     @Override
@@ -70,10 +71,10 @@ public class QuirkSparkParticle extends SingleQuadParticle {
         }
 
         @Override
-        public Particle create(SimpleParticleType type, ClientLevel world,
+        public Particle createParticle(SimpleParticleType type, ClientLevel world,
                                double x, double y, double z,
-                               double vx, double vy, double vz) {
-            return new QuirkSparkParticle(world, x, y, z, vx, vy, vz, sprites);
+                               double vx, double vy, double vz, RandomSource random) {
+            return new QuirkSparkParticle(world, x, y, z, vx, vy, vz, sprites, random);
         }
     }
 }

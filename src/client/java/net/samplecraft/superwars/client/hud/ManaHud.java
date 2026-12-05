@@ -102,7 +102,7 @@ public class ManaHud {
 
         // ── Numerical label ───────────────────────────────────────────────
         String numText = (int)cur + "/" + (int)max;
-        int textX = barX + BAR_W / 2 - mc.font.getWidth(numText) / 2;
+        int textX = barX + BAR_W / 2 - mc.font.width(numText) / 2;
         int textY = barY + (BAR_H / 2) - 3;
         // Shadow
         ctx.text(mc.font, numText, textX + 1, textY + 1, 0x66000000, false);
@@ -112,7 +112,7 @@ public class ManaHud {
 
         // ── "MANA" label ──────────────────────────────────────────────────
         String label = ClientState.manaLocked ? "§cLOCKED" : "Mana";
-        int labelW = mc.font.getWidth(label);
+        int labelW = mc.font.width(label);
         ctx.text(mc.font, label, barX - labelW - 4, textY,
             ClientState.manaLocked ? 0xFFFF4444 : 0xFF88AADD, false);
 

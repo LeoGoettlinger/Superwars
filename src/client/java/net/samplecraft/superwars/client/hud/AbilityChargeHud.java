@@ -46,7 +46,7 @@ public class AbilityChargeHud {
         // ── Mana locked indicator (always shown when locked) ──────────────
         if (net.samplecraft.superwars.client.state.ClientState.manaLocked) {
             String lockMsg = "§c✗ MANA LOCKED";
-            int lw = mc.font.getWidth(lockMsg);
+            int lw = mc.font.width(lockMsg);
             int lx = cx - lw / 2;
             int ly = cy + 14;
             ctx.fill(lx - 3, ly - 1, lx + lw + 3, ly + 9, 0xAA200000);
@@ -62,7 +62,7 @@ public class AbilityChargeHud {
 
         // ── Ability name label ────────────────────────────────────────────
         String abilityName = formatAbilityName(AbilityAnimationState.chargingAbilityId);
-        int nameW = mc.font.getWidth(abilityName);
+        int nameW = mc.font.width(abilityName);
         int nameX = cx - nameW / 2;
         int nameY = cy + 18;
 
@@ -118,7 +118,7 @@ public class AbilityChargeHud {
         // ── Percentage text ───────────────────────────────────────────────
         int pct = (int)(progress * 100);
         String pctStr = pct + "%";
-        int pw = mc.font.getWidth(pctStr);
+        int pw = mc.font.width(pctStr);
         int textColor = progress >= 1f
             ? (int)(0xFF000000 | (0xFF << 16) | ((int)(100 + 155 * Math.abs(Math.sin(flashPhase))) << 8) | 0x44)
             : getChargeColorInt(progress);
@@ -133,7 +133,7 @@ public class AbilityChargeHud {
                 (pulseAlpha << 24) | 0xFF8800);
 
             String readyMsg = "§e§l▶ RELEASE! ◀";
-            int rw = mc.font.getWidth(readyMsg);
+            int rw = mc.font.width(readyMsg);
             ctx.text(mc.font, readyMsg, cx - rw / 2, barY - 11, 0xFFFF8800, false);
         }
     }

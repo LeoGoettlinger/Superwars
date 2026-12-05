@@ -63,7 +63,7 @@ public class QuirkHud {
 
         // ── Magic Points ─────────────────────────────────────────────────
         String mpStr = "✦ " + ClientState.magicPoints + " MP";
-        int mpW = mc.font.getWidth(mpStr);
+        int mpW = mc.font.width(mpStr);
         int mpX = baseX - mpW;
         int mpY = baseY - 28;
         // Shadow + text
@@ -74,7 +74,7 @@ public class QuirkHud {
         String quirkName = ClientState.quirkName != null ? ClientState.quirkName : ClientState.quirkId;
         if (quirkName != null && quirkName.length() > 16) quirkName = quirkName.substring(0, 16) + "…";
         String quirkLabel = "⚡ " + quirkName + "  Lv" + ClientState.quirkLevel;
-        int pillW = mc.font.getWidth(quirkLabel) + 10;
+        int pillW = mc.font.width(quirkLabel) + 10;
         int pillX = baseX - pillW;
         int pillY = mpY + 10;
 
@@ -159,7 +159,7 @@ public class QuirkHud {
             // Cooldown seconds text (large, centered)
             int secs = cooldownTicks / 20 + 1;
             String cdStr = secs >= 10 ? String.valueOf(secs) : String.valueOf(secs);
-            int tw = mc.font.getWidth(cdStr);
+            int tw = mc.font.width(cdStr);
             ctx.text(mc.font, cdStr,
                 x + S/2 - tw/2 + 1, y + S/2 - 3 + 1, 0x66000000, false);
             ctx.text(mc.font, cdStr,

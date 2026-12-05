@@ -187,8 +187,8 @@ public class DomainExpansionOverlay {
         // Title positioned 1/3 from top
         int ty = H / 3 - 16;
 
-        int w1 = mc.font.getWidth(line1);
-        int w2 = mc.font.getWidth(line2);
+        int w1 = mc.font.width(line1);
+        int w2 = mc.font.width(line2);
         int maxW = Math.max(w1, w2);
 
         // Background panel

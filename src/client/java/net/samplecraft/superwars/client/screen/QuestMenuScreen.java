@@ -7,6 +7,7 @@ import io.netty.buffer.Unpooled;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.network.chat.Component;
@@ -110,13 +111,13 @@ public class QuestMenuScreen extends Screen {
         for (int i = 0; i < TAB_LABELS.length; i++) {
             final int ti = i;
             addDrawableChild(Button.builder(Component.literal(TAB_LABELS[i]), b -> {
-                activeTab = ti; scrollY = 0; clearChildren(); init();
-            }).dimensions(pX + CONTENT_PAD + ti * tabW, pY + 22, tabW - 1, TAB_H).build());
+                activeTab = ti; scrollY = 0; clearWidgets(); init();
+            }).bounds(pX + CONTENT_PAD + ti * tabW, pY + 22, tabW - 1, TAB_H).build());
         }
 
         // Close button
-        addDrawableChild(Button.builder(Component.literal("✕"), b -> close())
-            .dimensions(pX + pW - 16, pY + 3, 14, 12).build());
+        addDrawableChild(Button.builder(Component.literal("✕"), b -> onClose())
+            .bounds(pX + pW - 16, pY + 3, 14, 12).build());
 
         // Upgrade buttons per tab
         int cy = pY + 22 + TAB_H + CONTENT_PAD + 4;
@@ -183,7 +184,7 @@ public class QuestMenuScreen extends Screen {
         }
         String manaStr = (int)mana + "/" + (int)maxMana;
         ctx.text(mc.font, "§7" + manaStr,
-            mbX + mbW/2 - mc.font.getWidth(manaStr)/2, mbY, 0xFFCCCCCC, false);
+            mbX + mbW/2 - mc.font.width(manaStr)/2, mbY, 0xFFCCCCCC, false);
 
         // MP display
         String mpStr = "§6✦ §f" + magicPoints + " §8MP";
@@ -223,7 +224,7 @@ public class QuestMenuScreen extends Screen {
 
             // Label
             String label = TAB_LABELS[i];
-            int lw = mc.font.getWidth(label);
+            int lw = mc.font.width(label);
             int lx = tx + tabW/2 - lw/2;
             ctx.text(mc.font, label, lx, ty + 4,
                 active ? 0xFFFFFFFF : (hovered ? 0xFFDDDDDD : 0xFFAAAAAA), false);
@@ -333,7 +334,7 @@ public class QuestMenuScreen extends Screen {
         ctx.fill(x, y+11, x+w, y+13, (0xCC<<24)|(r<<16)|(g<<8)|b);
         ctx.fill(x, y, x+3, y+13, (0xFF<<24)|(r<<16)|(g<<8)|b);
         ctx.text(mc.font, "§l"+title, x+6, y+2, col|0xFF000000, false);
-        int rw = mc.font.getWidth(right);
+        int rw = mc.font.width(right);
         ctx.text(mc.font, right, x+w-rw, y+2, 0xFF778899, false);
         return y + 16;
     }
@@ -363,7 +364,7 @@ public class QuestMenuScreen extends Screen {
 
         // Reward
         String reward = "§6+" + q.reward() + " MP";
-        int rw = mc.font.getWidth(reward);
+        int rw = mc.font.width(reward);
         ctx.text(mc.font, reward, x+w-rw-2, y+3, 0xFFFFAA00, false);
 
         // Progress bar
@@ -399,7 +400,7 @@ public class QuestMenuScreen extends Screen {
         // Category badge
         String cat = q.weekly() ? "§5[WEEKLY]" : "§3[DAILY]";
         ctx.text(mc.font, cat,
-            x+w - mc.font.getWidth(cat) - 2, by+9, 0xFF667799, false);
+            x+w - mc.font.width(cat) - 2, by+9, 0xFF667799, false);
 
         return y + rowH;
     }
@@ -449,7 +450,7 @@ public class QuestMenuScreen extends Screen {
                 ctx.text(mc.font, prefix+"§f"+sa.getDisplayName(), x+4, y+2, 0xFFFFFFFF, false);
                 String req = "§8Lv"+sa.getRequiredLevel()+" req";
                 ctx.text(mc.font, req,
-                    x+w-mc.font.getWidth(req)-4, y+2, 0xFF445566, false);
+                    x+w-mc.font.width(req)-4, y+2, 0xFF445566, false);
                 ctx.text(mc.font, "§8"+sa.getDescription().substring(0,
                     Math.min(sa.getDescription().length(), 55)),
                     x+4, y+11, 0xFF556677, false);
@@ -497,7 +498,7 @@ public class QuestMenuScreen extends Screen {
 
             String costStr = "§6" + costs[i] + " MP";
             ctx.text(mc.font, costStr,
-                x+w-mc.font.getWidth(costStr)-4, y+7, 0xFFFFAA00, false);
+                x+w-mc.font.width(costStr)-4, y+7, 0xFFFFAA00, false);
 
             y += 29;
         }
@@ -586,7 +587,7 @@ public class QuestMenuScreen extends Screen {
                 y += 13;
             } else {
                 ctx.text(mc.font, row[0], x+4, y, 0xFFCCCCCC, false);
-                int kw = mc.font.getWidth(row[0]);
+                int kw = mc.font.width(row[0]);
                 ctx.text(mc.font, row[1], x+4+kw+6, y, 0xFFFFFFFF, false);
                 y += 10;
             }
@@ -602,7 +603,7 @@ public class QuestMenuScreen extends Screen {
             int cost = levelCost(quirkLevel);
             addBtn("§e▲ Level Up Quirk  §8(" + cost + " MP)", y, () -> {
                 sendPkt(SuperwarsNetwork.QUIRK_UPGRADE_REQUEST, b -> { b.writeUtf("level"); b.writeInt(quirkLevel+1); });
-                close();
+                onClose();
             });
             y += 20;
         }
@@ -613,7 +614,7 @@ public class QuestMenuScreen extends Screen {
                     final String saId = sa.getId();
                     addBtn("§a▲ " + sa.getDisplayName() + "  §8(80 MP)", y, () -> {
                         sendPkt(SuperwarsNetwork.QUIRK_UPGRADE_REQUEST, b -> { b.writeUtf(saId); b.writeInt(2); });
-                        close();
+                        onClose();
                     });
                     y += 18;
                 }
@@ -627,7 +628,7 @@ public class QuestMenuScreen extends Screen {
             if (y + 16 > pY+pH-22) break;
             addBtn("§d▲ Unlock " + ability.getDisplayName() + "  §8(" + ability.getUnlockCost() + " MP)", y, () -> {
                 sendPkt(SuperwarsNetwork.UA_UPGRADE_REQUEST, b -> { b.writeUtf(ability.getId()); b.writeInt(1); });
-                close();
+                onClose();
             });
             y += 18;
         }
@@ -641,7 +642,7 @@ public class QuestMenuScreen extends Screen {
             final String uid = u[0];
             addBtn(u[1] + " Upgrade  §8(" + u[2] + " MP)", y, () -> {
                 sendPkt(SuperwarsNetwork.MANA_UPGRADE_REQUEST, b -> b.writeUtf(uid));
-                close();
+                onClose();
             });
             y += 18;
         }
@@ -649,7 +650,7 @@ public class QuestMenuScreen extends Screen {
 
     private void addBtn(String label, int y, Runnable action) {
         addDrawableChild(Button.builder(Component.literal(label), b -> action.run())
-            .dimensions(pX + CONTENT_PAD, y, pW - CONTENT_PAD*2, 15).build());
+            .bounds(pX + CONTENT_PAD, y, pW - CONTENT_PAD*2, 15).build());
     }
 
     private void sendPkt(Identifier id, java.util.function.Consumer<net.minecraft.network.FriendlyByteBuf> writer) {
@@ -729,14 +730,14 @@ public class QuestMenuScreen extends Screen {
     }
 
     @Override
-    public boolean keyPressed(int key, int scan, int mods) {
-        if (key == 265 /* UP */)   { scrollY = Math.max(0, scrollY-14); return true; }
-        if (key == 264 /* DOWN */) { scrollY += 14; return true; }
-        if (key == 258 /* TAB */)  { activeTab = (activeTab+1)%5; scrollY=0; clearChildren(); init(); return true; }
-        return super.keyPressed(key, scan, mods);
+    public boolean keyPressed(KeyEvent event) {
+        if (event.key() == 265 /* UP */)   { scrollY = Math.max(0, scrollY-14); return true; }
+        if (event.key() == 264 /* DOWN */) { scrollY += 14; return true; }
+        if (event.key() == 258 /* TAB */)  { activeTab = (activeTab+1)%5; scrollY=0; clearWidgets(); init(); return true; }
+        return super.keyPressed(event);
     }
 
-    @Override public boolean shouldPause() { return false; }
+    @Override public boolean isPauseScreen() { return false; }
 
     // ── Record ────────────────────────────────────────────────────────────
     public record QuestData(String id, String name, String description,
