@@ -62,13 +62,15 @@ jobs:
           import subprocess
           root = Path(".gradle/loom-cache/minecraftMaven")
           targets = {
-              "GuiGraphicsExtractor": ("net.minecraft.client.gui.GuiGraphicsExtractor", ("text(", "drawString", "drawCenteredString", "textWithShadow", "border(")),
-              "GuiRenderState": ("net.minecraft.client.renderer.state.gui.GuiRenderState", ("public",)),
-              "Screen": ("net.minecraft.client.gui.screens.Screen", ("render(", "extractRenderState", "renderBackground")),
-              "Gui": ("net.minecraft.client.gui.Gui", ("render(", "extractRenderState")),
-              "SingleQuadParticle": ("net.minecraft.client.particle.SingleQuadParticle", ("extract(", "SingleQuadParticle(")),
-              "Particle": ("net.minecraft.client.particle.Particle", ("extract(", "Particle(")),
-              "Options": ("net.minecraft.client.Options", ("hideGui",)),
+              "Font": ("net.minecraft.client.gui.Font", ("width(",)),
+              "Minecraft": ("net.minecraft.client.Minecraft", ("screen", "Screen", "setScreen")),
+              "Screen": ("net.minecraft.client.gui.screens.Screen", ("keyPressed", "clear", "close", "pause", "extractRenderState", "renderBackground")),
+              "ButtonBuilder": ("net.minecraft.client.gui.components.Button$Builder", ("bounds(", "dimensions(", "size(", "pos(", "build(")),
+              "KeyEvent": ("net.minecraft.client.input.KeyEvent", ()),
+              "Particle": ("net.minecraft.client.particle.Particle", ("getLayer",)),
+              "ParticleProvider": ("net.minecraft.client.particle.ParticleProvider", ("createParticle",)),
+              "SpriteSet": ("net.minecraft.client.particle.SpriteSet", ("get(",)),
+              "GuiGraphicsExtractor": ("net.minecraft.client.gui.GuiGraphicsExtractor", ("text(", "fill(", "pose()")),
           }
           jars = list(root.rglob("*.jar")) if root.exists() else []
           classpath = ":".join(str(jar) for jar in jars)
