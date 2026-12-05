@@ -83,6 +83,19 @@ jobs:
               "WolfSoundSet": ("net.minecraft.world.entity.animal.wolf.WolfSoundVariants$SoundSet", ()),
               "WolfSoundVariant": ("net.minecraft.world.entity.animal.wolf.WolfSoundVariant", ()),
               "SoundEvents": ("net.minecraft.sounds.SoundEvents", ("wolf", "axe_strip", "ravager_roar")),
+              "GuiGraphics": ("net.minecraft.client.gui.GuiGraphics", ()),
+              "GuiGraphicsExtractor": ("net.minecraft.client.gui.GuiGraphicsExtractor", ()),
+              "GuiRenderState": ("net.minecraft.client.gui.render.state.GuiRenderState", ()),
+              "MinecraftClient": ("net.minecraft.client.Minecraft", ()),
+              "Window": ("com.mojang.blaze3d.platform.Window", ()),
+              "DeltaTracker": ("net.minecraft.client.DeltaTracker", ()),
+              "Font": ("net.minecraft.client.gui.Font", ()),
+              "TextureSheetParticle": ("net.minecraft.client.particle.TextureSheetParticle", ()),
+              "SingleQuadParticle": ("net.minecraft.client.particle.SingleQuadParticle", ()),
+              "Particle": ("net.minecraft.client.particle.Particle", ()),
+              "Screen": ("net.minecraft.client.gui.screens.Screen", ()),
+              "AbstractWidget": ("net.minecraft.client.gui.components.AbstractWidget", ()),
+              "InGameHud": ("net.minecraft.client.gui.Gui", ()),
           }
           jars = list(root.rglob("*.jar")) if root.exists() else []
           classpath = ":".join(str(jar) for jar in jars)
@@ -95,4 +108,17 @@ jobs:
               if selected:
                   message = "\n".join(selected).replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
                   print(f"::notice title=MC API {label}::{message}")
+          client_names = set()
+          for jar in jars:
+              result = subprocess.run(["jar", "tf", str(jar)], text=True, capture_output=True)
+              client_names.update(name for name in result.stdout.splitlines()
+                                  if name.startswith("net/minecraft/client/") and
+                                  any(term in name.lower() for term in
+                                      ("gui", "particle", "render")) and
+                                  name.endswith(".class"))
+          selected_names = sorted(client_names)
+          for group, start in enumerate(range(0, len(selected_names), 60), 1):
+              message = "\n".join(selected_names[start:start + 60])
+              message = message.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+              print(f"::notice title=MC client classes {group}::{message}")
           PY
