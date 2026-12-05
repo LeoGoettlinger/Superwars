@@ -62,7 +62,9 @@ jobs:
           targets = {
               "entity": "net.minecraft.world.entity.Entity",
               "player": "net.minecraft.server.level.ServerPlayer",
+              "command source": "net.minecraft.commands.CommandSourceStack",
               "sounds": "net.minecraft.sounds.SoundEvents",
+              "prediction enum": "net.minecraft.util.Prediction",
           }
           output = []
           for jar in root.rglob("*.jar") if root.exists() else []:
@@ -71,10 +73,17 @@ jobs:
                   if class_name.replace(".", "/") + ".class" not in listing:
                       continue
                   result = subprocess.run(["javap", "-private", "-classpath", str(jar), class_name], text=True, capture_output=True)
-                  terms = ("impulse", "velocity", "delta", "hurt", "drop(", "wolf", "generic_eat")
-                  output.extend(line.strip() for line in result.stdout.splitlines() if any(term in line.lower() for term in terms))
+                  filters = {
+                      "entity": ("syncvelocity", "velocity", "delta", "hurt", "drop("),
+                      "player": ("drop(",),
+                      "command source": ("permission", "player", "haspermission"),
+                      "sounds": ("wolf", "axe_strip"),
+                      "prediction enum": (),
+                  }
+                  terms = filters[label]
+                  output.extend(f"{label}: {line.strip()}" for line in result.stdout.splitlines() if not terms or any(term in line.lower() for term in terms))
               for line in listing.splitlines():
-                  if "/loot/providers/number/" in line and line.endswith(".class"):
+                  if "loot/providers/number/" in line and line.endswith(".class"):
                       output.append("loot class: " + line)
           if not output:
               output = ["No mapped Minecraft classes found in Loom cache."]
