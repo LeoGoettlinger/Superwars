@@ -39,12 +39,45 @@ jobs:
           from pathlib import Path
           log = Path("gradle-build.log")
           lines = log.read_text(errors="replace").splitlines() if log.exists() else ["Gradle did not produce a log file."]
-          markers = ("FAILURE:", "* What went wrong:", "BUILD FAILED", "Could not resolve", "Could not find")
-          start = next((i for i, line in enumerate(lines) if any(marker in line for marker in markers)), 0)
-          excerpt = lines[start:start + 70]
-          if not excerpt:
-              excerpt = lines[-40:]
-          message = "\n".join(excerpt)
+          indices = [i for i, line in enumerate(lines) if ": error:" in line]
+          if indices:
+              excerpt = []
+              for i in indices:
+                  excerpt.extend(lines[i:min(i + 7, len(lines))])
+              message = "\n".join(excerpt)
+          else:
+              markers = ("FAILURE:", "* What went wrong:", "BUILD FAILED", "Could not resolve", "Could not find")
+              start = next((i for i, line in enumerate(lines) if any(marker in line for marker in markers)), 0)
+              message = "\n".join(lines[start:start + 70])
           message = message.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
           print(f"::error title=Gradle build diagnostics::{message}")
+
+      - name: Inspect Minecraft 26.3 API signatures
+        if: failure() && steps.gradle-build.outcome == 'failure'
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import subprocess
+          root = Path(".gradle/loom-cache/minecraftMaven")
+          targets = {
+              "entity": "net.minecraft.world.entity.Entity",
+              "player": "net.minecraft.server.level.ServerPlayer",
+              "sounds": "net.minecraft.sounds.SoundEvents",
+          }
+          output = []
+          for jar in root.rglob("*.jar") if root.exists() else []:
+              listing = subprocess.run(["jar", "tf", str(jar)], text=True, capture_output=True).stdout
+              for label, class_name in targets.items():
+                  if class_name.replace(".", "/") + ".class" not in listing:
+                      continue
+                  result = subprocess.run(["javap", "-private", "-classpath", str(jar), class_name], text=True, capture_output=True)
+                  terms = ("impulse", "velocity", "delta", "hurt", "drop(", "wolf", "generic_eat")
+                  output.extend(line.strip() for line in result.stdout.splitlines() if any(term in line.lower() for term in terms))
+              for line in listing.splitlines():
+                  if "/loot/providers/number/" in line and line.endswith(".class"):
+                      output.append("loot class: " + line)
+          if not output:
+              output = ["No mapped Minecraft classes found in Loom cache."]
+          message = "\n".join(output[:80]).replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+          print(f"::notice title=MC 26.3 API signature probe::{message}")
           PY
