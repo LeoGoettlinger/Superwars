@@ -92,7 +92,7 @@ public class SuperwarsClient implements ClientModInitializer {
     }
 
     private void registerKeybinds() {
-        final String cat = "key.superwars.category";
+        final KeyMapping.Category cat = KeyMapping.Category.MISC;
         PRIMARY_ABILITY  = reg("primary_ability",            70,      cat);
         SUB_ABILITY_1    = reg("sub_ability_1",              71,      cat);
         SUB_ABILITY_2    = reg("sub_ability_2",              72,      cat);
@@ -108,7 +108,7 @@ public class SuperwarsClient implements ClientModInitializer {
 
     private KeyMapping reg(String id, int key, String cat) {
         return KeyMappingHelper.registerKeyMapping(new KeyMapping(
-            "key.superwars." + id, InputConstants.Type.KEYSYM, key, cat));
+            "key.superwars." + id, InputConstants.Type.KEYBOARD, key, cat));
     }
 
     private void registerHud() {
