@@ -99,6 +99,7 @@ jobs:
           }
           jars = list(root.rglob("*.jar")) if root.exists() else []
           classpath = ":".join(str(jar) for jar in jars)
+          probe_lines = []
           for label, (class_name, terms) in targets.items():
               result = subprocess.run(["javap", "-private", "-classpath", classpath, class_name], text=True, capture_output=True)
               raw = result.stdout or result.stderr
@@ -106,19 +107,16 @@ jobs:
               if not selected:
                   selected = [line.strip() for line in raw.splitlines()[:4]]
               if selected:
-                  message = "\n".join(selected).replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
-                  print(f"::notice title=MC API {label}::{message}")
+                  probe_lines.append(f"[{label}] " + "\\n".join(selected))
           client_names = set()
           for jar in jars:
               result = subprocess.run(["jar", "tf", str(jar)], text=True, capture_output=True)
               client_names.update(name for name in result.stdout.splitlines()
                                   if name.startswith("net/minecraft/client/") and
                                   any(term in name.lower() for term in
-                                      ("gui", "particle", "render")) and
+                                      ("graphics", "extractor", "particle")) and
                                   name.endswith(".class"))
-          selected_names = sorted(client_names)
-          for group, start in enumerate(range(0, len(selected_names), 60), 1):
-              message = "\n".join(selected_names[start:start + 60])
-              message = message.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
-              print(f"::notice title=MC client classes {group}::{message}")
+          probe_lines.append("[Matching client classes] " + ", ".join(sorted(client_names)[:100]))
+          message = "\\n".join(probe_lines).replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+          print(f"::notice title=MC 26.3 client API probe::{message}")
           PY
