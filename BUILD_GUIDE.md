@@ -183,7 +183,7 @@ The project uses the **Gradle Wrapper** (`gradlew` / `gradlew.bat`), which:
 
 You **never** need to install Gradle globally. Just run `./gradlew` and it handles itself.
 
-The project includes a Gradle 9.5.1 wrapper. Use `./gradlew` (or `gradlew.bat` on Windows); no separate Gradle installation is required.
+The project includes a Gradle 9.8.0 wrapper. Use `./gradlew` (or `gradlew.bat` on Windows); no separate Gradle installation is required.
 
 ---
 
@@ -269,7 +269,7 @@ Subsequent builds: ~15–30 seconds (cached)
 | Mappings | Mojang mappings (provided by Loom) | Minecraft code names |
 | Fabric API attachments | included in Fabric API | Persistent player data (Mana, Quirk) |
 | Java | 25 | Language runtime |
-| Gradle | 9.5.1 (wrapper) | Build system |
+| Gradle | 9.8.0 (wrapper) | Build system |
 | Fabric Loom | 1.19-SNAPSHOT | Gradle plugin for Minecraft |
 
 All dependencies are downloaded automatically by Gradle on first build.
