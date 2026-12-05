@@ -63,9 +63,10 @@ jobs:
           targets = {
               "entity": ("net.minecraft.world.entity.Entity", ("syncvelocity", "setdeltamovement", "drop(")),
               "player": ("net.minecraft.server.level.ServerPlayer", ("drop(",)),
-              "command source": ("net.minecraft.commands.CommandSourceStack", ("permission",)),
+              "command source": ("net.minecraft.commands.CommandSourceStack", ("PermissionSet permissions()",)),
               "permission set": ("net.minecraft.server.permissions.PermissionSet", ()),
               "permission level": ("net.minecraft.server.permissions.PermissionLevel", ()),
+              "permission": ("net.minecraft.server.permissions.Permission", ()),
               "prediction": ("net.minecraft.util.Prediction", ()),
               "sounds": ("net.minecraft.sounds.SoundEvents", ("wolf", "axe_strip")),
           }
