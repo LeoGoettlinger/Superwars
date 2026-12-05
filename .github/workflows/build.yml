@@ -62,19 +62,13 @@ jobs:
           import subprocess
           root = Path(".gradle/loom-cache/minecraftMaven")
           targets = {
-              "GuiGraphicsExtractor": ("net.minecraft.client.gui.GuiGraphicsExtractor", ("fill", "drawString", "pose", "renderState")),
-              "GuiRenderState": ("net.minecraft.client.gui.render.state.GuiRenderState", ("public",)),
-              "Minecraft": ("net.minecraft.client.Minecraft", (" font;", " options;", " player;", "getWindow",)),
-              "Window": ("com.mojang.blaze3d.platform.Window", ("Height", "height", "Width", "width")),
-              "DeltaTracker": ("net.minecraft.client.DeltaTracker", ("Delta", "delta", "partial")),
-              "Font": ("net.minecraft.client.gui.Font", ("getWidth",)),
-              "GuiGraphics": ("net.minecraft.client.gui.GuiGraphics", ()),
-              "TextureSheetParticle": ("net.minecraft.client.particle.TextureSheetParticle", ()),
-              "SingleQuadParticle": ("net.minecraft.client.particle.SingleQuadParticle", ()),
-              "Particle": ("net.minecraft.client.particle.Particle", ("public",)),
-              "Screen": ("net.minecraft.client.gui.screens.Screen", ("render(",)),
-              "AbstractWidget": ("net.minecraft.client.gui.components.AbstractWidget", ("render",)),
-              "Gui": ("net.minecraft.client.gui.Gui", ("render",)),
+              "GuiGraphicsExtractor": ("net.minecraft.client.gui.GuiGraphicsExtractor", ("fill(", "drawString", "drawCenteredString", "blit", "renderItem", "scissor", "pose()", "guiRenderState")),
+              "GuiRenderState": ("net.minecraft.client.renderer.state.gui.GuiRenderState", ("public",)),
+              "Screen": ("net.minecraft.client.gui.screens.Screen", ("render(", "extractRenderState", "renderBackground")),
+              "Gui": ("net.minecraft.client.gui.Gui", ("render(", "extractRenderState")),
+              "SingleQuadParticle": ("net.minecraft.client.particle.SingleQuadParticle", ("extract(", "SingleQuadParticle(")),
+              "Particle": ("net.minecraft.client.particle.Particle", ("extract(", "Particle(")),
+              "Options": ("net.minecraft.client.Options", ("hideGui",)),
           }
           jars = list(root.rglob("*.jar")) if root.exists() else []
           classpath = ":".join(str(jar) for jar in jars)
@@ -86,7 +80,8 @@ jobs:
               if not selected:
                   selected = [line.strip() for line in raw.splitlines()[:4]]
               if selected:
-                  probe_lines.append(f"[{label}] " + "\\n".join(selected))
+                  message = "\\n".join(selected).replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+                  print(f"::notice title=MC API {label}::{message}")
           client_names = set()
           for jar in jars:
               result = subprocess.run(["jar", "tf", str(jar)], text=True, capture_output=True)
@@ -95,7 +90,6 @@ jobs:
                                   any(term in name.lower() for term in
                                       ("graphics", "extractor", "particle")) and
                                   name.endswith(".class"))
-          probe_lines.append("[Matching client classes] " + ", ".join(sorted(client_names)[:100]))
-          message = "\\n".join(probe_lines).replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
-          print(f"::notice title=MC 26.3 client API probe::{message}")
+          message = ", ".join(sorted(client_names)[:70]).replace("%", "%25")
+          print(f"::notice title=MC client rendering classes::{message}")
           PY
