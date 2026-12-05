@@ -39,7 +39,12 @@ jobs:
           from pathlib import Path
           log = Path("gradle-build.log")
           lines = log.read_text(errors="replace").splitlines() if log.exists() else ["Gradle did not produce a log file."]
-          message = "\n".join(lines[-100:])
+          markers = ("FAILURE:", "* What went wrong:", "BUILD FAILED", "Could not resolve", "Could not find")
+          start = next((i for i, line in enumerate(lines) if any(marker in line for marker in markers)), 0)
+          excerpt = lines[start:start + 70]
+          if not excerpt:
+              excerpt = lines[-40:]
+          message = "\n".join(excerpt)
           message = message.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
           print(f"::error title=Gradle build diagnostics::{message}")
           PY
