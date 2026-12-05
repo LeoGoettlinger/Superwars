@@ -6,7 +6,7 @@ import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import io.netty.buffer.Unpooled;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.network.chat.Component;
@@ -131,7 +131,7 @@ public class QuestMenuScreen extends Screen {
     //  RENDER
     // ══════════════════════════════════════════════════════════════════════
     @Override
-    public void render(GuiGraphics ctx, int mx, int my, float delta) {
+    public void extractRenderState(GuiGraphicsExtractor ctx, int mx, int my, float delta) {
         animTick += delta;
         // Decay tab pulses
         for (int i = 0; i < 5; i++) tabPulse[i] = Math.max(0f, tabPulse[i] - delta * 0.04f);
@@ -142,11 +142,11 @@ public class QuestMenuScreen extends Screen {
         renderHeader(ctx);
         renderTabs(ctx, mx, my);
         renderContent(ctx, mx, my);
-        super.render(ctx, mx, my, delta);
+        super.extractRenderState(ctx, mx, my, delta);
     }
 
     // ── Panel ─────────────────────────────────────────────────────────────
-    private void renderPanel(GuiGraphics ctx) {
+    private void renderPanel(GuiGraphicsExtractor ctx) {
         // Drop shadow
         ctx.fill(pX+4, pY+4, pX+pW+4, pY+pH+4, 0xBB000000);
         // Main background
@@ -163,12 +163,12 @@ public class QuestMenuScreen extends Screen {
     }
 
     // ── Header ────────────────────────────────────────────────────────────
-    private void renderHeader(GuiGraphics ctx) {
+    private void renderHeader(GuiGraphicsExtractor ctx) {
         Minecraft mc = Minecraft.getInstance();
 
         // Title
         String title = "§b⚡ §e§lSUPERWARS V3";
-        ctx.drawText(mc.textRenderer, title, pX + CONTENT_PAD, pY + 5, 0xFFFFFFFF, true);
+        ctx.text(mc.font, title, pX + CONTENT_PAD, pY + 5, 0xFFFFFFFF, true);
 
         // Mini mana bar
         int mbW = 70, mbH = 7;
@@ -182,16 +182,16 @@ public class QuestMenuScreen extends Screen {
             ctx.fill(mbX+1, mbY+1, mbX+1+(int)((mbW-2)*mpct), mbY+2, mixA(mfc, 0xFFFFFFFF, 0.3f));
         }
         String manaStr = (int)mana + "/" + (int)maxMana;
-        ctx.drawText(mc.textRenderer, "§7" + manaStr,
-            mbX + mbW/2 - mc.textRenderer.getWidth(manaStr)/2, mbY, 0xFFCCCCCC, false);
+        ctx.text(mc.font, "§7" + manaStr,
+            mbX + mbW/2 - mc.font.getWidth(manaStr)/2, mbY, 0xFFCCCCCC, false);
 
         // MP display
         String mpStr = "§6✦ §f" + magicPoints + " §8MP";
-        ctx.drawText(mc.textRenderer, mpStr, mbX + mbW + 6, pY + 6, 0xFFFFAA00, true);
+        ctx.text(mc.font, mpStr, mbX + mbW + 6, pY + 6, 0xFFFFAA00, true);
     }
 
     // ── Tabs ──────────────────────────────────────────────────────────────
-    private void renderTabs(GuiGraphics ctx, int mx, int my) {
+    private void renderTabs(GuiGraphicsExtractor ctx, int mx, int my) {
         Minecraft mc = Minecraft.getInstance();
         int tabW = (pW - CONTENT_PAD*2) / TAB_LABELS.length;
 
@@ -223,9 +223,9 @@ public class QuestMenuScreen extends Screen {
 
             // Label
             String label = TAB_LABELS[i];
-            int lw = mc.textRenderer.getWidth(label);
+            int lw = mc.font.getWidth(label);
             int lx = tx + tabW/2 - lw/2;
-            ctx.drawText(mc.textRenderer, label, lx, ty + 4,
+            ctx.text(mc.font, label, lx, ty + 4,
                 active ? 0xFFFFFFFF : (hovered ? 0xFFDDDDDD : 0xFFAAAAAA), false);
         }
 
@@ -234,7 +234,7 @@ public class QuestMenuScreen extends Screen {
     }
 
     // ── Content dispatch ──────────────────────────────────────────────────
-    private void renderContent(GuiGraphics ctx, int mx, int my) {
+    private void renderContent(GuiGraphicsExtractor ctx, int mx, int my) {
         int cy = pY + 22 + TAB_H + CONTENT_PAD;
         int maxH = pY + pH - 20;
         // Clip content to panel interior
@@ -256,7 +256,7 @@ public class QuestMenuScreen extends Screen {
             default -> "";
         };
         Minecraft mc = Minecraft.getInstance();
-        ctx.drawText(mc.textRenderer, hint, pX + CONTENT_PAD, pY + pH - 14, 0xFF556688, false);
+        ctx.text(mc.font, hint, pX + CONTENT_PAD, pY + pH - 14, 0xFF556688, false);
     }
 
     private int cx() { return pX + CONTENT_PAD; }
@@ -265,7 +265,7 @@ public class QuestMenuScreen extends Screen {
     // ══════════════════════════════════════════════════════════════════════
     //  TAB 0 — QUESTS
     // ══════════════════════════════════════════════════════════════════════
-    private void renderQuestsTab(GuiGraphics ctx, int x, int y, int w, int maxY,
+    private void renderQuestsTab(GuiGraphicsExtractor ctx, int x, int y, int w, int maxY,
                                   int mx, int my) {
         Minecraft mc = Minecraft.getInstance();
         List<QuestData> daily  = quests.stream().filter(q -> !q.weekly()).toList();
@@ -285,7 +285,7 @@ public class QuestMenuScreen extends Screen {
             qi++;
         }
         if (daily.isEmpty()) {
-            if (oy < maxY) ctx.drawText(mc.textRenderer, "§8No daily quests assigned.", x+4, oy+4, 0xFF556677, false);
+            if (oy < maxY) ctx.text(mc.font, "§8No daily quests assigned.", x+4, oy+4, 0xFF556677, false);
             oy += 14;
         }
 
@@ -303,7 +303,7 @@ public class QuestMenuScreen extends Screen {
                 qi++;
             }
             if (weekly.isEmpty()) {
-                if (oy < maxY) ctx.drawText(mc.textRenderer, "§8No weekly quests assigned.", x+4, oy+4, 0xFF556677, false);
+                if (oy < maxY) ctx.text(mc.font, "§8No weekly quests assigned.", x+4, oy+4, 0xFF556677, false);
                 oy += 14;
             }
         }
@@ -324,7 +324,7 @@ public class QuestMenuScreen extends Screen {
         }
     }
 
-    private int renderSectionHeader(GuiGraphics ctx, Minecraft mc,
+    private int renderSectionHeader(GuiGraphicsExtractor ctx, Minecraft mc,
                                      int x, int y, int w, String title, String right,
                                      int col, int maxY) {
         if (y + 14 > maxY + scrollY) return y + 14;
@@ -332,13 +332,13 @@ public class QuestMenuScreen extends Screen {
         ctx.fill(x, y, x+w, y+13, 0x33000000|(r/4<<16)|(g/4<<8)|b/4);
         ctx.fill(x, y+11, x+w, y+13, (0xCC<<24)|(r<<16)|(g<<8)|b);
         ctx.fill(x, y, x+3, y+13, (0xFF<<24)|(r<<16)|(g<<8)|b);
-        ctx.drawText(mc.textRenderer, "§l"+title, x+6, y+2, col|0xFF000000, false);
-        int rw = mc.textRenderer.getWidth(right);
-        ctx.drawText(mc.textRenderer, right, x+w-rw, y+2, 0xFF778899, false);
+        ctx.text(mc.font, "§l"+title, x+6, y+2, col|0xFF000000, false);
+        int rw = mc.font.getWidth(right);
+        ctx.text(mc.font, right, x+w-rw, y+2, 0xFF778899, false);
         return y + 16;
     }
 
-    private int renderQuestRow(GuiGraphics ctx, Minecraft mc,
+    private int renderQuestRow(GuiGraphicsExtractor ctx, Minecraft mc,
                                 int x, int y, int w, QuestData q,
                                 boolean hovered, int maxY) {
         int rowH = 34;
@@ -354,17 +354,17 @@ public class QuestMenuScreen extends Screen {
 
         // Status icon
         String icon   = q.done() ? "§a✔" : (q.weekly() ? "§d★" : "§8○");
-        ctx.drawText(mc.textRenderer, icon, x+4, y+3, 0xFFFFFFFF, false);
+        ctx.text(mc.font, icon, x+4, y+3, 0xFFFFFFFF, false);
 
         // Name
         String nameCol = q.done() ? "§a" : (hovered ? "§f" : "§e");
         String name = q.name().length() > 38 ? q.name().substring(0,38)+"…" : q.name();
-        ctx.drawText(mc.textRenderer, nameCol + name, x+16, y+3, 0xFFFFFFFF, false);
+        ctx.text(mc.font, nameCol + name, x+16, y+3, 0xFFFFFFFF, false);
 
         // Reward
         String reward = "§6+" + q.reward() + " MP";
-        int rw = mc.textRenderer.getWidth(reward);
-        ctx.drawText(mc.textRenderer, reward, x+w-rw-2, y+3, 0xFFFFAA00, false);
+        int rw = mc.font.getWidth(reward);
+        ctx.text(mc.font, reward, x+w-rw-2, y+3, 0xFFFFAA00, false);
 
         // Progress bar
         int bx = x+16, by = y+14, bw = w-20;
@@ -394,12 +394,12 @@ public class QuestMenuScreen extends Screen {
 
         // Progress text
         String progText = q.done() ? "§aDONE" : "§7" + q.progress() + " §8/ §7" + q.target();
-        ctx.drawText(mc.textRenderer, progText, bx, by+9, 0xFF888888, false);
+        ctx.text(mc.font, progText, bx, by+9, 0xFF888888, false);
 
         // Category badge
         String cat = q.weekly() ? "§5[WEEKLY]" : "§3[DAILY]";
-        ctx.drawText(mc.textRenderer, cat,
-            x+w - mc.textRenderer.getWidth(cat) - 2, by+9, 0xFF667799, false);
+        ctx.text(mc.font, cat,
+            x+w - mc.font.getWidth(cat) - 2, by+9, 0xFF667799, false);
 
         return y + rowH;
     }
@@ -407,16 +407,16 @@ public class QuestMenuScreen extends Screen {
     // ══════════════════════════════════════════════════════════════════════
     //  TAB 1 — QUIRK
     // ══════════════════════════════════════════════════════════════════════
-    private void renderQuirkTab(GuiGraphics ctx, int x, int y, int w, int maxY) {
+    private void renderQuirkTab(GuiGraphicsExtractor ctx, int x, int y, int w, int maxY) {
         Minecraft mc = Minecraft.getInstance();
 
         // Quirk title
         String qTitle = quirkDisplayName.isEmpty() ? "No Quirk Assigned" : quirkDisplayName;
-        ctx.drawText(mc.textRenderer, "§e§l" + qTitle, x, y, 0xFFFFDD44, true);
+        ctx.text(mc.font, "§e§l" + qTitle, x, y, 0xFFFFDD44, true);
         y += 13;
 
         // Level bar
-        ctx.drawText(mc.textRenderer, "§7Level: §e" + quirkLevel + " §8/ §710", x, y, 0xFFCCCCCC, false);
+        ctx.text(mc.font, "§7Level: §e" + quirkLevel + " §8/ §710", x, y, 0xFFCCCCCC, false);
         y += 9;
         y = renderLevelBar(ctx, x, y, w, quirkLevel, 10, TAB_COL[1]);
         y += 5;
@@ -424,9 +424,9 @@ public class QuestMenuScreen extends Screen {
         // XP-to-next
         if (quirkLevel < 10) {
             int nextCost = levelCost(quirkLevel);
-            ctx.drawText(mc.textRenderer, "§8Next level: §6" + nextCost + " MP", x, y, 0xFF667799, false);
+            ctx.text(mc.font, "§8Next level: §6" + nextCost + " MP", x, y, 0xFF667799, false);
         } else {
-            ctx.drawText(mc.textRenderer, "§a§lMAX LEVEL REACHED", x, y, 0xFF22DD44, true);
+            ctx.text(mc.font, "§a§lMAX LEVEL REACHED", x, y, 0xFF22DD44, true);
         }
         y += 12;
 
@@ -446,29 +446,29 @@ public class QuestMenuScreen extends Screen {
                 ctx.fill(x, y, x+w, y+20, unlocked ? 0x12002200 : 0x0A000011);
                 drawBorder(ctx, x, y, w, 20, unlocked ? 0x2222AA44 : 0x11223344);
 
-                ctx.drawText(mc.textRenderer, prefix+"§f"+sa.getDisplayName(), x+4, y+2, 0xFFFFFFFF, false);
+                ctx.text(mc.font, prefix+"§f"+sa.getDisplayName(), x+4, y+2, 0xFFFFFFFF, false);
                 String req = "§8Lv"+sa.getRequiredLevel()+" req";
-                ctx.drawText(mc.textRenderer, req,
-                    x+w-mc.textRenderer.getWidth(req)-4, y+2, 0xFF445566, false);
-                ctx.drawText(mc.textRenderer, "§8"+sa.getDescription().substring(0,
+                ctx.text(mc.font, req,
+                    x+w-mc.font.getWidth(req)-4, y+2, 0xFF445566, false);
+                ctx.text(mc.font, "§8"+sa.getDescription().substring(0,
                     Math.min(sa.getDescription().length(), 55)),
                     x+4, y+11, 0xFF556677, false);
                 y += 22;
             }
         } else {
-            ctx.drawText(mc.textRenderer, "§8Assign a Quirk first.", x+4, y+4, 0xFF445566, false);
+            ctx.text(mc.font, "§8Assign a Quirk first.", x+4, y+4, 0xFF445566, false);
         }
     }
 
     // ══════════════════════════════════════════════════════════════════════
     //  TAB 2 — UNIVERSAL ABILITIES
     // ══════════════════════════════════════════════════════════════════════
-    private void renderUniversalTab(GuiGraphics ctx, int x, int y, int w, int maxY) {
+    private void renderUniversalTab(GuiGraphicsExtractor ctx, int x, int y, int w, int maxY) {
         Minecraft mc = Minecraft.getInstance();
-        ctx.drawText(mc.textRenderer, "§d§lUniversal Abilities §8— §7Available to ALL Quirks",
+        ctx.text(mc.font, "§d§lUniversal Abilities §8— §7Available to ALL Quirks",
             x, y, 0xFFCC88FF, true);
         y += 13;
-        ctx.drawText(mc.textRenderer, "§8Unlock abilities from Naruto and Jujutsu Kaisen.",
+        ctx.text(mc.font, "§8Unlock abilities from Naruto and Jujutsu Kaisen.",
             x, y, 0xFF556677, false);
         y += 12;
 
@@ -491,13 +491,13 @@ public class QuestMenuScreen extends Screen {
             ctx.fill(x, y, x+3, y+26, (0xCC<<24)|(col&0xFFFFFF));
             drawBorder(ctx, x, y, w, 26, (0x44<<24)|(col&0xFFFFFF));
 
-            ctx.drawText(mc.textRenderer, "§f" + icons[i] + " §l" + names[i],
+            ctx.text(mc.font, "§f" + icons[i] + " §l" + names[i],
                 x+6, y+2, col|0xFF000000, true);
-            ctx.drawText(mc.textRenderer, "§8" + descs[i], x+6, y+12, 0xFF556677, false);
+            ctx.text(mc.font, "§8" + descs[i], x+6, y+12, 0xFF556677, false);
 
             String costStr = "§6" + costs[i] + " MP";
-            ctx.drawText(mc.textRenderer, costStr,
-                x+w-mc.textRenderer.getWidth(costStr)-4, y+7, 0xFFFFAA00, false);
+            ctx.text(mc.font, costStr,
+                x+w-mc.font.getWidth(costStr)-4, y+7, 0xFFFFAA00, false);
 
             y += 29;
         }
@@ -506,14 +506,14 @@ public class QuestMenuScreen extends Screen {
     // ══════════════════════════════════════════════════════════════════════
     //  TAB 3 — MANA
     // ══════════════════════════════════════════════════════════════════════
-    private void renderManaTab(GuiGraphics ctx, int x, int y, int w, int maxY) {
+    private void renderManaTab(GuiGraphicsExtractor ctx, int x, int y, int w, int maxY) {
         Minecraft mc = Minecraft.getInstance();
-        ctx.drawText(mc.textRenderer, "§b§lMana System", x, y, 0xFF44BBDD, true);
+        ctx.text(mc.font, "§b§lMana System", x, y, 0xFF44BBDD, true);
         y += 13;
 
         // Current mana large display
         String manaDisp = String.format("§b%.0f §8/ §b%.0f", mana, maxMana);
-        ctx.drawText(mc.textRenderer, "§7Current Mana: " + manaDisp, x, y, 0xFFCCCCCC, false);
+        ctx.text(mc.font, "§7Current Mana: " + manaDisp, x, y, 0xFFCCCCCC, false);
         y += 10;
         y = renderLevelBar(ctx, x, y, w, (int)mana, (int)maxMana, 0xFF2266CC);
         y += 10;
@@ -534,9 +534,9 @@ public class QuestMenuScreen extends Screen {
             ctx.fill(x, y, x+w, y+34, 0x15000011);
             drawBorder(ctx, x, y, w, 34, 0x22334466);
 
-            ctx.drawText(mc.textRenderer, u[4] + "§l" + u[0] + " §8Lv"+lv+"/"+max,
+            ctx.text(mc.font, u[4] + "§l" + u[0] + " §8Lv"+lv+"/"+max,
                 x+4, y+3, 0xFFCCCCCC, true);
-            ctx.drawText(mc.textRenderer, u[1], x+4, y+14, 0xFF556677, false);
+            ctx.text(mc.font, u[1], x+4, y+14, 0xFF556677, false);
 
             // Mini level bar
             renderLevelBar(ctx, x+4, y+24, w-8, lv, max,
@@ -549,7 +549,7 @@ public class QuestMenuScreen extends Screen {
     // ══════════════════════════════════════════════════════════════════════
     //  TAB 4 — INFO
     // ══════════════════════════════════════════════════════════════════════
-    private void renderInfoTab(GuiGraphics ctx, int x, int y, int w, int maxY) {
+    private void renderInfoTab(GuiGraphicsExtractor ctx, int x, int y, int w, int maxY) {
         Minecraft mc = Minecraft.getInstance();
 
         String[][] sections = {
@@ -582,12 +582,12 @@ public class QuestMenuScreen extends Screen {
             if (row[1] == null) {
                 ctx.fill(x, y, x+w, y+11, 0x22112233);
                 ctx.fill(x, y+9, x+w, y+11, 0x44334488);
-                ctx.drawText(mc.textRenderer, row[0], x+2, y+1, 0xFFFFFFFF, false);
+                ctx.text(mc.font, row[0], x+2, y+1, 0xFFFFFFFF, false);
                 y += 13;
             } else {
-                ctx.drawText(mc.textRenderer, row[0], x+4, y, 0xFFCCCCCC, false);
-                int kw = mc.textRenderer.getWidth(row[0]);
-                ctx.drawText(mc.textRenderer, row[1], x+4+kw+6, y, 0xFFFFFFFF, false);
+                ctx.text(mc.font, row[0], x+4, y, 0xFFCCCCCC, false);
+                int kw = mc.font.getWidth(row[0]);
+                ctx.text(mc.font, row[1], x+4+kw+6, y, 0xFFFFFFFF, false);
                 y += 10;
             }
         }
@@ -662,7 +662,7 @@ public class QuestMenuScreen extends Screen {
     // ══════════════════════════════════════════════════════════════════════
     //  SHARED DRAWING HELPERS
     // ══════════════════════════════════════════════════════════════════════
-    private int renderLevelBar(GuiGraphics ctx, int x, int y, int w, int cur, int max, int col) {
+    private int renderLevelBar(GuiGraphicsExtractor ctx, int x, int y, int w, int cur, int max, int col) {
         float pct = max > 0 ? (float) cur / max : 0f;
         int h = 8;
         ctx.fill(x, y, x+w, y+h, 0x44001122);
@@ -681,14 +681,14 @@ public class QuestMenuScreen extends Screen {
         return y + h;
     }
 
-    private void renderSubHeader(GuiGraphics ctx, Minecraft mc,
+    private void renderSubHeader(GuiGraphicsExtractor ctx, Minecraft mc,
                                   int x, int y, int w, String text, int col) {
         ctx.fill(x, y, x+w, y+12, 0x22000011);
         ctx.fill(x, y+10, x+w, y+12, (0x88<<24)|(col&0xFFFFFF));
-        ctx.drawText(mc.textRenderer, "§8── §7"+text+" §8──", x+4, y+1, 0xFF667799, false);
+        ctx.text(mc.font, "§8── §7"+text+" §8──", x+4, y+1, 0xFF667799, false);
     }
 
-    private void drawBorder(GuiGraphics ctx, int x, int y, int w, int h, int col) {
+    private void drawBorder(GuiGraphicsExtractor ctx, int x, int y, int w, int h, int col) {
         ctx.fill(x,   y,   x+w, y+1,   col);
         ctx.fill(x,   y+h-1, x+w, y+h, col);
         ctx.fill(x,   y,   x+1, y+h,   col);

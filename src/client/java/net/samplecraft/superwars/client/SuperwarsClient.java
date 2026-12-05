@@ -11,7 +11,6 @@ import io.netty.buffer.Unpooled;
 import net.minecraft.network.FriendlyByteBuf;
 import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.client.KeyMapping;
-import org.lwjgl.glfw.GLFW;
 import net.samplecraft.superwars.client.animation.AbilityAnimationState;
 import net.samplecraft.superwars.client.hud.*;
 import net.samplecraft.superwars.client.state.ClientState;
@@ -92,17 +91,17 @@ public class SuperwarsClient implements ClientModInitializer {
 
     private void registerKeybinds() {
         final String cat = "key.superwars.category";
-        PRIMARY_ABILITY  = reg("primary_ability",            GLFW.GLFW_KEY_F,      cat);
-        SUB_ABILITY_1    = reg("sub_ability_1",              GLFW.GLFW_KEY_G,      cat);
-        SUB_ABILITY_2    = reg("sub_ability_2",              GLFW.GLFW_KEY_H,      cat);
-        SUB_ABILITY_3    = reg("sub_ability_3",              GLFW.GLFW_KEY_J,      cat);
-        SUB_ABILITY_4    = reg("sub_ability_4",              GLFW.GLFW_KEY_K,      cat);
-        UNIVERSAL_1      = reg("universal_rasengan",          GLFW.GLFW_KEY_V,     cat);
-        UNIVERSAL_2      = reg("universal_chidori",           GLFW.GLFW_KEY_B,     cat);
-        UNIVERSAL_3      = reg("universal_shadow_clone",      GLFW.GLFW_KEY_N,     cat);
-        UNIVERSAL_4      = reg("universal_infinite_void",     GLFW.GLFW_KEY_COMMA, cat);
-        UNIVERSAL_5      = reg("universal_malevolent_shrine", GLFW.GLFW_KEY_PERIOD,cat);
-        OPEN_QUEST_MENU  = reg("open_quest_menu",             GLFW.GLFW_KEY_M,     cat);
+        PRIMARY_ABILITY  = reg("primary_ability",            70,      cat);
+        SUB_ABILITY_1    = reg("sub_ability_1",              71,      cat);
+        SUB_ABILITY_2    = reg("sub_ability_2",              72,      cat);
+        SUB_ABILITY_3    = reg("sub_ability_3",              74,      cat);
+        SUB_ABILITY_4    = reg("sub_ability_4",              75,      cat);
+        UNIVERSAL_1      = reg("universal_rasengan",          86,     cat);
+        UNIVERSAL_2      = reg("universal_chidori",           66,     cat);
+        UNIVERSAL_3      = reg("universal_shadow_clone",      78,     cat);
+        UNIVERSAL_4      = reg("universal_infinite_void",     44, cat);
+        UNIVERSAL_5      = reg("universal_malevolent_shrine", 46,cat);
+        OPEN_QUEST_MENU  = reg("open_quest_menu",             77,     cat);
     }
 
     private KeyMapping reg(String id, int key, String cat) {
@@ -111,14 +110,19 @@ public class SuperwarsClient implements ClientModInitializer {
     }
 
     private void registerHud() {
-        // HUD rendering is injected via InGameHudMixin (see mixin config)
-        // Additional HUD layers are registered here via the rendering event
         net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback.EVENT.register((ctx, tickDelta) -> {
             DomainExpansionOverlay.render(ctx, tickDelta);
             ManaHud.render(ctx, tickDelta);
             QuirkHud.render(ctx, tickDelta);
             AbilityChargeHud.render(ctx, tickDelta);
-            AbilityAnimationState.tick(tickDelta.getLastFrameDuration());
+            if (ClientState.manaLocked && ClientState.manaBarFlashTimer > 0) {
+                int screenWidth = net.minecraft.client.Minecraft.getInstance().getWindow().getGuiScaledWidth();
+                int screenHeight = net.minecraft.client.Minecraft.getInstance().getWindow().getGuiScaledHeight();
+                int alpha = (int) (ClientState.manaBarFlashTimer * 60);
+                ctx.fill(screenWidth / 2 + 10, screenHeight - 33, screenWidth / 2 + 91, screenHeight - 28,
+                    (alpha << 24) | 0xFF2222);
+            }
+            AbilityAnimationState.tick(tickDelta.getRealtimeDeltaTicks());
         });
     }
 

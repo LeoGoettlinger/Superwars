@@ -1,9 +1,11 @@
 package net.samplecraft.superwars.client.hud;
 
+import net.samplecraft.superwars.client.hud.GuiDrawUtil;
+
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.resources.Identifier;
 import net.samplecraft.superwars.SuperwarsMain;
@@ -41,11 +43,11 @@ public class ManaHud {
     private static boolean flashWhite = false;
     private static float prevMana = -1;
 
-    public static void render(GuiGraphics ctx, DeltaTracker ticker) {
+    public static void render(GuiGraphicsExtractor ctx, DeltaTracker ticker) {
         Minecraft mc = Minecraft.getInstance();
-        if (mc.player == null || mc.options.hudHidden) return;
+        if (mc.player == null) return;
 
-        float delta = ticker.getLastFrameDuration();
+        float delta = ticker.getRealtimeDeltaTicks();
         pulsePhase = (pulsePhase + delta * 0.08f) % (2 * (float)Math.PI);
         if (flashTimer > 0) flashTimer = Math.max(0, flashTimer - delta);
 
@@ -57,8 +59,8 @@ public class ManaHud {
 
         float pct = max > 0 ? Math.min(1f, cur / max) : 0f;
 
-        int sw = ctx.getScaledWindowWidth();
-        int sh = ctx.getScaledWindowHeight();
+        int sw = Minecraft.getInstance().getWindow().getGuiScaledWidth();
+        int sh = Minecraft.getInstance().getWindow().getGuiScaledHeight();
 
         // Position: right-aligned below hunger bar (matches vanilla HUD anchor)
         // Vanilla hunger: x = sw/2 + 10,  y = sh - 49
@@ -94,24 +96,24 @@ public class ManaHud {
         if (ClientState.manaLocked) {
             float pulse = (float)(0.5 + 0.5 * Math.sin(pulsePhase * 3));
             int lockAlpha = (int)(pulse * 180);
-            ctx.drawBorder(barX - 1, barY - 1, BAR_W + 2, BAR_H + 2,
+            GuiDrawUtil.drawBorder(ctx, barX - 1, barY - 1, BAR_W + 2, BAR_H + 2,
                 (lockAlpha << 24) | 0xFF3333);
         }
 
         // ── Numerical label ───────────────────────────────────────────────
         String numText = (int)cur + "/" + (int)max;
-        int textX = barX + BAR_W / 2 - mc.textRenderer.getWidth(numText) / 2;
+        int textX = barX + BAR_W / 2 - mc.font.getWidth(numText) / 2;
         int textY = barY + (BAR_H / 2) - 3;
         // Shadow
-        ctx.drawText(mc.textRenderer, numText, textX + 1, textY + 1, 0x66000000, false);
+        ctx.text(mc.font, numText, textX + 1, textY + 1, 0x66000000, false);
         // Component colour: white normally, red when locked, yellow when low
         int textColor = ClientState.manaLocked ? 0xFFFF4444 : (pct < 0.25f ? 0xFFFFCC44 : 0xFFDDEEFF);
-        ctx.drawText(mc.textRenderer, numText, textX, textY, textColor, false);
+        ctx.text(mc.font, numText, textX, textY, textColor, false);
 
         // ── "MANA" label ──────────────────────────────────────────────────
         String label = ClientState.manaLocked ? "§cLOCKED" : "Mana";
-        int labelW = mc.textRenderer.getWidth(label);
-        ctx.drawText(mc.textRenderer, label, barX - labelW - 4, textY,
+        int labelW = mc.font.getWidth(label);
+        ctx.text(mc.font, label, barX - labelW - 4, textY,
             ClientState.manaLocked ? 0xFFFF4444 : 0xFF88AADD, false);
 
         // ── Low mana warning pulse (below 20%) ────────────────────────────
@@ -123,15 +125,15 @@ public class ManaHud {
         }
     }
 
-    private static void renderBarBg(GuiGraphics ctx, int x, int y) {
+    private static void renderBarBg(GuiGraphicsExtractor ctx, int x, int y) {
         // Dark rounded track
         ctx.fill(x - 1, y - 1, x + BAR_W + 1, y + BAR_H + 1, 0xAA000000);
         ctx.fill(x, y, x + BAR_W, y + BAR_H, 0xCC0A0F2A);
         // Inner border
-        ctx.drawBorder(x, y, BAR_W, BAR_H, 0x66334488);
+        GuiDrawUtil.drawBorder(ctx, x, y, BAR_W, BAR_H, 0x66334488);
     }
 
-    private static void renderBarFill(GuiGraphics ctx, int x, int y, int fillW, float pct) {
+    private static void renderBarFill(GuiGraphicsExtractor ctx, int x, int y, int fillW, float pct) {
         // Colour transitions by percentage
         int r, g, b;
         if (ClientState.manaLocked) {

@@ -3,7 +3,7 @@ package net.samplecraft.superwars.client.screen;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.network.chat.Component;
@@ -97,7 +97,7 @@ public class StatsScreen extends Screen {
     }
 
     @Override
-    public void render(GuiGraphics ctx, int mouseX, int mouseY, float delta) {
+    public void extractRenderState(GuiGraphicsExtractor ctx, int mouseX, int mouseY, float delta) {
         Minecraft client = Minecraft.getInstance();
 
         int panelX = (this.width  - PANEL_W) / 2;
@@ -119,8 +119,8 @@ public class StatsScreen extends Screen {
         // ── Header ─────────────────────────────────────────────────────────
         String header = isAdminView ? "§c⚠ ADMIN STATS" : "§6⚡ PLAYER STATS";
         String pageStr = " §8(Page " + (currentPage + 1) + "/" + totalPages + ")";
-        ctx.drawText(client.textRenderer, Component.literal(header + pageStr),
-            panelX + PANEL_W / 2 - client.textRenderer.getWidth(header + pageStr) / 2,
+        ctx.text(client.font, Component.literal(header + pageStr),
+            panelX + PANEL_W / 2 - client.font.getWidth(header + pageStr) / 2,
             panelY + 4, 0xFFFFFFFF, true);
 
         // Divider under header
@@ -133,19 +133,19 @@ public class StatsScreen extends Screen {
 
         for (int i = startLine; i < endLine; i++) {
             String line = lines.get(i);
-            ctx.drawText(client.textRenderer, Component.literal(line),
+            ctx.text(client.font, Component.literal(line),
                 panelX + PADDING, contentY, 0xFFDDDDDD, false);
             contentY += LINE_HEIGHT;
         }
 
         // ── Page indicator ─────────────────────────────────────────────────
         String pageLabel = "Page " + (currentPage+1) + " / " + totalPages;
-        ctx.drawText(client.textRenderer, pageLabel,
-            panelX + PANEL_W / 2 - client.textRenderer.getWidth(pageLabel) / 2,
+        ctx.text(client.font, pageLabel,
+            panelX + PANEL_W / 2 - client.font.getWidth(pageLabel) / 2,
             panelY + PANEL_H - 20, 0xFF888888, false);
 
         // Draw buttons on top
-        super.render(ctx, mouseX, mouseY, delta);
+        super.extractRenderState(ctx, mouseX, mouseY, delta);
     }
 
     @Override

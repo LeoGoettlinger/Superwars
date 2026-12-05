@@ -3,7 +3,6 @@
   "package": "net.samplecraft.superwars.client.mixin",
   "compatibilityLevel": "JAVA_25",
   "client": [
-    "InGameHudMixin",
     "GameRendererMixin",
     "ClientPlayerEntityMixin"
   ],

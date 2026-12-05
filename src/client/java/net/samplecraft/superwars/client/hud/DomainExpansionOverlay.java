@@ -1,9 +1,11 @@
 package net.samplecraft.superwars.client.hud;
 
+import net.samplecraft.superwars.client.hud.GuiDrawUtil;
+
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.DeltaTracker;
 import net.samplecraft.superwars.client.animation.AbilityAnimationState;
 import net.samplecraft.superwars.client.state.ClientState;
@@ -34,11 +36,11 @@ public class DomainExpansionOverlay {
     private static float slashTimer   = 0f;
     private static float lastSlash    = 0f;
 
-    public static void render(GuiGraphics ctx, DeltaTracker ticker) {
+    public static void render(GuiGraphicsExtractor ctx, DeltaTracker ticker) {
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null) return;
 
-        float delta = ticker.getLastFrameDuration();
+        float delta = ticker.getRealtimeDeltaTicks();
         frameCount++;
         slashTimer += delta;
 
@@ -61,12 +63,12 @@ public class DomainExpansionOverlay {
     // ═══════════════════════════════════════════════════════════════════════
     //  INFINITE VOID
     // ═══════════════════════════════════════════════════════════════════════
-    private static void renderInfiniteVoid(GuiGraphics ctx, Minecraft mc, float delta) {
+    private static void renderInfiniteVoid(GuiGraphicsExtractor ctx, Minecraft mc, float delta) {
         float intensity = ClientState.voidWhiteIntensity;
         ClientState.voidWhiteIntensity = Math.max(0f, intensity - delta * 0.005f);
 
-        int W = ctx.getScaledWindowWidth();
-        int H = ctx.getScaledWindowHeight();
+        int W = Minecraft.getInstance().getWindow().getGuiScaledWidth();
+        int H = Minecraft.getInstance().getWindow().getGuiScaledHeight();
         int cx = W / 2, cy = H / 2;
 
         // ── Radial void fog (white-blue gradient from center) ────────────
@@ -125,9 +127,9 @@ public class DomainExpansionOverlay {
     // ═══════════════════════════════════════════════════════════════════════
     //  MALEVOLENT SHRINE
     // ═══════════════════════════════════════════════════════════════════════
-    private static void renderMalevolentShrine(GuiGraphics ctx, Minecraft mc, float delta) {
-        int W = ctx.getScaledWindowWidth();
-        int H = ctx.getScaledWindowHeight();
+    private static void renderMalevolentShrine(GuiGraphicsExtractor ctx, Minecraft mc, float delta) {
+        int W = Minecraft.getInstance().getWindow().getGuiScaledWidth();
+        int H = Minecraft.getInstance().getWindow().getGuiScaledHeight();
 
         // ── Corner vignette (crimson) ────────────────────────────────────
         double vigPulse = 0.5 + 0.5 * Math.sin(frameCount * 0.04);
@@ -178,15 +180,15 @@ public class DomainExpansionOverlay {
     // ═══════════════════════════════════════════════════════════════════════
     //  SHARED TITLE RENDERING
     // ═══════════════════════════════════════════════════════════════════════
-    private static void renderDomainTitle(GuiGraphics ctx, Minecraft mc,
+    private static void renderDomainTitle(GuiGraphicsExtractor ctx, Minecraft mc,
                                            int W, int H,
                                            String line1, String line2,
                                            int alpha, int glowColor) {
         // Title positioned 1/3 from top
         int ty = H / 3 - 16;
 
-        int w1 = mc.textRenderer.getWidth(line1);
-        int w2 = mc.textRenderer.getWidth(line2);
+        int w1 = mc.font.getWidth(line1);
+        int w2 = mc.font.getWidth(line2);
         int maxW = Math.max(w1, w2);
 
         // Background panel
@@ -194,7 +196,7 @@ public class DomainExpansionOverlay {
         ctx.fill(W/2 - maxW/2 - 8, ty - 4,
                  W/2 + maxW/2 + 8, ty + 22,
                  (panelAlpha/3 << 24) | 0x000000);
-        ctx.drawBorder(W/2 - maxW/2 - 8, ty - 4,
+        GuiDrawUtil.drawBorder(ctx, W/2 - maxW/2 - 8, ty - 4,
                        maxW + 16, 26,
                        ((panelAlpha/2) << 24) | glowColor);
 
@@ -204,20 +206,20 @@ public class DomainExpansionOverlay {
                  ((alpha/6) << 24) | glowColor);
 
         // Line 1 (subtitle)
-        ctx.drawText(mc.textRenderer, line1, W/2 - w1/2 + 1, ty + 1, 0x44000000, false);
-        ctx.drawText(mc.textRenderer, line1, W/2 - w1/2, ty, 0xFFDDDDDD, false);
+        ctx.text(mc.font, line1, W/2 - w1/2 + 1, ty + 1, 0x44000000, false);
+        ctx.text(mc.font, line1, W/2 - w1/2, ty, 0xFFDDDDDD, false);
 
         // Line 2 (main title — larger via bold Minecraft text)
-        ctx.drawText(mc.textRenderer, line2, W/2 - w2/2 + 1, ty + 11, 0x55000000, false);
-        ctx.drawText(mc.textRenderer, line2, W/2 - w2/2, ty + 10, 0xFFFFFFFF, false);
+        ctx.text(mc.font, line2, W/2 - w2/2 + 1, ty + 11, 0x55000000, false);
+        ctx.text(mc.font, line2, W/2 - w2/2, ty + 10, 0xFFFFFFFF, false);
     }
 
     // ═══════════════════════════════════════════════════════════════════════
     //  SCREEN FLASH EFFECTS
     // ═══════════════════════════════════════════════════════════════════════
-    private static void renderFlashes(GuiGraphics ctx) {
-        int W = ctx.getScaledWindowWidth();
-        int H = ctx.getScaledWindowHeight();
+    private static void renderFlashes(GuiGraphicsExtractor ctx) {
+        int W = Minecraft.getInstance().getWindow().getGuiScaledWidth();
+        int H = Minecraft.getInstance().getWindow().getGuiScaledHeight();
 
         if (AbilityAnimationState.flashWhite > 0.01f) {
             int a = (int)(AbilityAnimationState.flashWhite * 150);
