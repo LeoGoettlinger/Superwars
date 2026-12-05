@@ -34,11 +34,11 @@ public abstract class LivingEntityMixin {
             net.samplecraft.superwars.stats.PlayerStatsManager.onMobKill(attacker.getUUID());
 
             // Boss-specific quest credit
-            if (self.getType() == BuiltInRegistries.ENTITY_TYPE.get(Identifier.fromNamespaceAndPath("minecraft", "elder_guardian"))) {
+            if (self.getType() == BuiltInRegistries.ENTITY_TYPE.get(Identifier.fromNamespaceAndPath("minecraft", "elder_guardian")).orElseThrow().value()) {
                 QuestManager.progressQuest(attacker, Quest.Type.KILL_ELDER_GUARDIAN, 1);
                 net.samplecraft.superwars.stats.PlayerStatsManager.onBossKill(attacker.getUUID());
             }
-            if (self.getType() == BuiltInRegistries.ENTITY_TYPE.get(Identifier.fromNamespaceAndPath("minecraft", "warden"))) {
+            if (self.getType() == BuiltInRegistries.ENTITY_TYPE.get(Identifier.fromNamespaceAndPath("minecraft", "warden")).orElseThrow().value()) {
                 QuestManager.progressQuest(attacker, Quest.Type.DEFEAT_WARDEN, 1);
                 net.samplecraft.superwars.stats.PlayerStatsManager.onBossKill(attacker.getUUID());
             }
