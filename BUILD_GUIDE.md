@@ -29,11 +29,11 @@ There is no better alternative in the Minecraft modding ecosystem.
 
 ## Prerequisites
 
-### 1. Install Java 21
-Minecraft 1.21.4 requires Java 21 (LTS). Earlier versions will not work.
+### 1. Install Java 25
+Minecraft 26.3 requires Java 25. Install a Java 25 JDK before building.
 
-- **Windows/Mac/Linux**: Download from https://adoptium.net (Eclipse Temurin 21 LTS)
-- Verify: `java -version` → should show `21.x.x`
+- **Windows/Mac/Linux**: Download Eclipse Temurin 25 from https://adoptium.net
+- Verify: `java -version` → should show `25.x.x`
 
 ### 2. Install Git (optional but recommended)
 - https://git-scm.com/downloads
@@ -70,32 +70,9 @@ Extract it somewhere on your computer, e.g.:
 
 ---
 
-### Step 2 — Add Cardinal Components API dependency
+### Step 2 — Check the Fabric API dependency
 
-Before building, you need to add the Cardinal Components API to `build.gradle`.
-Open `superwars/build.gradle` and add to the `repositories` block:
-
-```groovy
-repositories {
-    mavenCentral()
-    maven { url "https://maven.terraformersmc.com/releases" }
-    maven { url "https://maven.onyxstudios.dev/releases" }   // ← ADD THIS
-}
-```
-
-And in the `dependencies` block, add:
-
-```groovy
-dependencies {
-    // ... existing lines ...
-    modImplementation "dev.onyxstudios.cardinal-components-api:cardinal-components-api:6.1.1"
-    include "dev.onyxstudios.cardinal-components-api:cardinal-components-api:6.1.1"
-}
-```
-
-The `include` directive bundles Cardinal Components inside your mod jar (JiJ — Jar-in-Jar), so players don't need to install it separately.
-
----
+The mod uses Fabric API's persistent attachment API for player data. The Fabric API dependency is already configured in `build.gradle`; do not add Cardinal Components API (CCA) or its old repository setup.
 
 ### Step 3 — Open in IntelliJ IDEA
 
@@ -160,7 +137,7 @@ superwars/build/libs/
 ### Step 6 — Install the mod
 
 #### On a Fabric client:
-1. Install Fabric Loader for Minecraft 1.21.4: https://fabricmc.net/use/installer/
+1. Install Fabric Loader 0.20.1 for Minecraft 26.3: https://fabricmc.net/use/installer/
 2. Copy `superwars-3.0.0.jar` to `.minecraft/mods/`
 3. Also copy `fabric-api-*.jar` to `.minecraft/mods/` (download from Modrinth)
 4. Launch Minecraft with the Fabric profile
@@ -186,8 +163,7 @@ The development environment also supports **hot-reloading of resources** (JSON f
 
 | Error | Cause | Fix |
 |---|---|---|
-| `Could not resolve dev.onyxstudios.cardinal-components-api` | Maven repo not added | Add `maven { url "https://maven.onyxstudios.dev/releases" }` to repositories |
-| `Unsupported class file major version 65` | Wrong Java version | Switch to Java 21 |
+| Java version / class-file compatibility error | Wrong Java version | Install and select Java 25 |
 | `Cannot find symbol: class FabricEntityTypeBuilder` | Fabric API version mismatch | Check `fabric_version` in `gradle.properties` |
 | `Access widener violation` | Method/field not mapped | Update `superwars.accesswidener` |
 | `Mixin injection failed` | Vanilla method changed in MC update | Update mixin `@At` targets |
@@ -207,14 +183,7 @@ The project uses the **Gradle Wrapper** (`gradlew` / `gradlew.bat`), which:
 
 You **never** need to install Gradle globally. Just run `./gradlew` and it handles itself.
 
-To add the Gradle Wrapper files to your project (they weren't included in the zip to save space):
-
-```bash
-# In the superwars/ directory:
-gradle wrapper --gradle-version 8.5
-```
-
-Or download a Gradle 8.5 distribution manually from https://gradle.org/releases/ and set it up.
+The project includes a Gradle 9.5.1 wrapper. Use `./gradlew` (or `gradlew.bat` on Windows); no separate Gradle installation is required.
 
 ---
 
@@ -238,10 +207,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Set up Java 21
+      - name: Set up Java 25
         uses: actions/setup-java@v4
         with:
-          java-version: '21'
+          java-version: '25'
           distribution: 'temurin'
 
       - name: Setup Gradle
@@ -294,14 +263,14 @@ Subsequent builds: ~15–30 seconds (cached)
 
 | Dependency | Version | Purpose |
 |---|---|---|
-| Minecraft | 1.21.4 | Base game |
-| Fabric Loader | 0.16.9+ | Mod loader |
-| Fabric API | 0.110.0+1.21.4 | Events, networking, rendering |
-| Yarn Mappings | 1.21.4+build.8 | Human-readable MC code names |
-| Cardinal Components API | 6.1.1 | Persistent player data (Mana, Quirk) |
-| Java | 21 (LTS) | Language runtime |
-| Gradle | 8.5+ | Build system |
-| Fabric Loom | 1.6-SNAPSHOT | Gradle plugin for Minecraft |
+| Minecraft | 26.3 | Base game |
+| Fabric Loader | 0.20.1 | Mod loader |
+| Fabric API | 0.169.0+26.3 | Events, networking, rendering |
+| Mappings | Mojang mappings (provided by Loom) | Minecraft code names |
+| Fabric API attachments | included in Fabric API | Persistent player data (Mana, Quirk) |
+| Java | 25 | Language runtime |
+| Gradle | 9.5.1 (wrapper) | Build system |
+| Fabric Loom | 1.19 | Gradle plugin for Minecraft |
 
 All dependencies are downloaded automatically by Gradle on first build.
 Total download size on first run: ~500–700 MB (Minecraft + mappings + libraries).
@@ -329,15 +298,15 @@ When a new Minecraft version releases:
 
 1. Update `gradle.properties`:
 ```properties
-minecraft_version=1.21.5        # new version
-yarn_mappings=1.21.5+build.1    # check https://fabricmc.net/versions.html
-fabric_version=0.111.0+1.21.5   # check Fabric API releases
+minecraft_version=26.3
+loader_version=0.20.1
+fabric_version=0.169.0+26.3
 ```
 
 2. Run `./gradlew build` — Gradle will report any breaking API changes as compile errors.
 
 3. Fix any broken imports or method signatures (usually 5–20 changes per MC update).
 
-4. Update Cardinal Components if needed (check their GitHub releases).
+4. Keep the Fabric Loader and Fabric API versions compatible with the selected Minecraft release.
 
 Fabric updates are usually fast — most mods update within 1–3 days of a new Minecraft release.

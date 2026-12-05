@@ -1,7 +1,7 @@
 @echo off
 :: ==========================================================================
 ::   SUPERWARS V3  --  Build Script for Windows
-::   Minecraft 26.1.2  |  Fabric Loader 0.19.2  |  Java 25
+::   Minecraft 26.3  |  Fabric Loader 0.20.1  |  Java 25
 :: ==========================================================================
 setlocal enabledelayedexpansion
 title Superwars v3 -- Build
@@ -12,7 +12,7 @@ echo  +=======================================================+
 echo  ^|                                                       ^|
 echo  ^|    SUPERWARS V3  --  Fabric Mod Builder               ^|
 echo  ^|                                                       ^|
-echo  ^|    Minecraft 26.1.2  ^|  Fabric 0.19.2  ^|  Java 25    ^|
+echo  ^|    Minecraft 26.3  ^|  Fabric Loader 0.20.1  ^|  Java 25    ^|
 echo  ^|                                                       ^|
 echo  +=======================================================+
 echo.
@@ -91,7 +91,7 @@ if "!JAVA25_HOME!"=="" (
 if "!JAVA25_HOME!"=="" (
     echo  ERROR: Java 25 not found!
     echo.
-    echo  Java 25 is required for Minecraft 26.1.2.
+    echo  Java 25 is required for Minecraft 26.3.
     echo.
     echo  Download from: https://adoptium.net
     echo  Choose:  OpenJDK 25 ^(Temurin^)
@@ -177,7 +177,7 @@ if %BUILD_RESULT% EQU 0 (
     echo  Next steps:
     echo    1. Copy the JAR into  .minecraft\mods\
     echo    2. Also copy  fabric-api-*.jar  if not already there
-    echo    3. Launch Minecraft with the Fabric 0.19.2 profile
+    echo    3. Launch Minecraft with the Fabric Loader 0.20.1 profile
     echo.
     echo  Press any key to open the output folder...
     pause >nul

@@ -37,7 +37,7 @@ import java.nio.file.Path;
  *
  * Called on:  player join (load), player disconnect (save), server stop (saveAll)
  *
- * Note: Quirk components are also stored in the player NBT via Cardinal Components,
+ * Note: Quirk data is also stored on the player using Fabric API attachments,
  * but that storage is tied to the world. This provides a secondary backup and allows
  * cross-world portability.
  */
