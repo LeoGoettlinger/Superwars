@@ -48,6 +48,12 @@ public class SuperwarsNetwork {
         );
     }
 
+    public static BytePayload payload(Identifier id, FriendlyByteBuf buf) {
+        byte[] bytes = new byte[buf.readableBytes()];
+        buf.readBytes(bytes);
+        return new BytePayload(type(id), bytes);
+    }
+
     /** Register C2S payload types on client side — call from ClientModInitializer. */
     public static void registerClientC2STypes() {
         // C2S types must also be registered on the client for sending

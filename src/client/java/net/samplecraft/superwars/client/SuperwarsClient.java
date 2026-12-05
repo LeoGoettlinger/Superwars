@@ -6,11 +6,13 @@ import net.fabricmc.api.Environment;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
+import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.minecraft.resources.Identifier;
 import io.netty.buffer.Unpooled;
 import net.minecraft.network.FriendlyByteBuf;
 import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.client.KeyMapping;
+import net.minecraft.client.Minecraft;
 import net.samplecraft.superwars.client.animation.AbilityAnimationState;
 import net.samplecraft.superwars.client.hud.*;
 import net.samplecraft.superwars.client.state.ClientState;
@@ -106,11 +108,11 @@ public class SuperwarsClient implements ClientModInitializer {
 
     private KeyMapping reg(String id, int key, String cat) {
         return KeyMappingHelper.registerKeyMapping(new KeyMapping(
-            "key.superwars." + id, InputUtil.Type.KEYSYM, key, cat));
+            "key.superwars." + id, InputConstants.Type.KEYSYM, key, cat));
     }
 
     private void registerHud() {
-        net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback.EVENT.register((ctx, tickDelta) -> {
+        HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("superwars", "custom_hud"), (ctx, tickDelta) -> {
             DomainExpansionOverlay.render(ctx, tickDelta);
             ManaHud.render(ctx, tickDelta);
             QuirkHud.render(ctx, tickDelta);
@@ -133,16 +135,16 @@ public class SuperwarsClient implements ClientModInitializer {
         };
 
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
-            if (client.player == null || client.currentScreen != null) return;
+            if (client.player == null) return;
 
             // Quest menu keybind
-            if (OPEN_QUEST_MENU.wasPressed()) {
-                ClientPlayNetworking.send(SuperwarsNetwork.OPEN_QUEST_MENU, new FriendlyByteBuf(Unpooled.buffer()));
+            if (OPEN_QUEST_MENU.consumeClick()) {
+                ClientPlayNetworking.send(SuperwarsNetwork.payload(SuperwarsNetwork.OPEN_QUEST_MENU, new FriendlyByteBuf(Unpooled.buffer())));
             }
 
             for (int i = 0; i < keys.length; i++) {
                 KeyMapping kb  = keys[i];
-                boolean pressed = kb.isPressed();
+                boolean pressed = kb.isDown();
 
                 if (pressed) {
                     HOLD_TICKS[i]++;
@@ -174,7 +176,7 @@ public class SuperwarsClient implements ClientModInitializer {
                     buf.writeUtf(ABILITY_TYPES[i]);
                     buf.writeUtf("");
                     buf.writeInt(held);
-                    ClientPlayNetworking.send(SuperwarsNetwork.ABILITY_ACTIVATE, buf);
+                    ClientPlayNetworking.send(SuperwarsNetwork.payload(SuperwarsNetwork.ABILITY_ACTIVATE, buf));
                 }
 
                 PREV_STATE[i] = pressed;

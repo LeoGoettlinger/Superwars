@@ -77,23 +77,23 @@ public class StatsScreen extends Screen {
         int panelY = (this.height - PANEL_H) / 2;
 
         // Previous page
-        addDrawableChild(Button.builder(Component.literal("◀"), btn -> {
+        addRenderableWidget(Button.builder(Component.literal("◀"), btn -> {
             if (currentPage > 0) currentPage--;
         }).bounds(panelX + 5, panelY + PANEL_H - 22, 30, 18).build());
 
         // Next page
-        addDrawableChild(Button.builder(Component.literal("▶"), btn -> {
+        addRenderableWidget(Button.builder(Component.literal("▶"), btn -> {
             if (currentPage < totalPages - 1) currentPage++;
         }).bounds(panelX + 45, panelY + PANEL_H - 22, 30, 18).build());
 
         // Copy to chat (so players can share or read in chat)
-        addDrawableChild(Button.builder(Component.literal("📋 Copy"), btn -> {
+        addRenderableWidget(Button.builder(Component.literal("📋 Copy"), btn -> {
             Minecraft client = Minecraft.getInstance();
-            client.keyboard.setClipboard(rawContent.replaceAll("§.", ""));
+            client.keyboardHandler.setClipboard(rawContent.replaceAll("§.", ""));
         }).bounds(panelX + PANEL_W / 2 - 30, panelY + PANEL_H - 22, 60, 18).build());
 
         // Close
-        addDrawableChild(Button.builder(Component.literal("✕ Close"), btn -> onClose())
+        addRenderableWidget(Button.builder(Component.literal("✕ Close"), btn -> onClose())
             .bounds(panelX + PANEL_W - 70, panelY + PANEL_H - 22, 65, 18).build());
     }
 
@@ -166,12 +166,7 @@ public class StatsScreen extends Screen {
         return super.keyPressed(event);
     }
 
-    @Override
-    public boolean mouseScrolled(double mouseX, double mouseY, double horizontalAmount, double verticalAmount) {
-        if (verticalAmount > 0 && currentPage > 0) currentPage--;
-        if (verticalAmount < 0 && currentPage < totalPages - 1) currentPage++;
-        return true;
-    }
+
 
     // ── Helpers ───────────────────────────────────────────────────────────
 

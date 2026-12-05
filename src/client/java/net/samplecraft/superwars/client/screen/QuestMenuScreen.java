@@ -110,13 +110,13 @@ public class QuestMenuScreen extends Screen {
         int tabW = (pW - CONTENT_PAD * 2) / TAB_LABELS.length;
         for (int i = 0; i < TAB_LABELS.length; i++) {
             final int ti = i;
-            addDrawableChild(Button.builder(Component.literal(TAB_LABELS[i]), b -> {
+            addRenderableWidget(Button.builder(Component.literal(TAB_LABELS[i]), b -> {
                 activeTab = ti; scrollY = 0; clearWidgets(); init();
             }).bounds(pX + CONTENT_PAD + ti * tabW, pY + 22, tabW - 1, TAB_H).build());
         }
 
         // Close button
-        addDrawableChild(Button.builder(Component.literal("✕"), b -> onClose())
+        addRenderableWidget(Button.builder(Component.literal("✕"), b -> onClose())
             .bounds(pX + pW - 16, pY + 3, 14, 12).build());
 
         // Upgrade buttons per tab
@@ -138,7 +138,8 @@ public class QuestMenuScreen extends Screen {
         for (int i = 0; i < 5; i++) tabPulse[i] = Math.max(0f, tabPulse[i] - delta * 0.04f);
         if (activeTab < 5) tabPulse[activeTab] = Math.min(1f, tabPulse[activeTab] + delta * 0.05f);
 
-        renderBackground(ctx, mx, my, delta);
+        ctx.fill(0, 0, Minecraft.getInstance().getWindow().getGuiScaledWidth(),
+            Minecraft.getInstance().getWindow().getGuiScaledHeight(), 0x88000000);
         renderPanel(ctx);
         renderHeader(ctx);
         renderTabs(ctx, mx, my);
@@ -649,7 +650,7 @@ public class QuestMenuScreen extends Screen {
     }
 
     private void addBtn(String label, int y, Runnable action) {
-        addDrawableChild(Button.builder(Component.literal(label), b -> action.run())
+        addRenderableWidget(Button.builder(Component.literal(label), b -> action.run())
             .bounds(pX + CONTENT_PAD, y, pW - CONTENT_PAD*2, 15).build());
     }
 
@@ -721,13 +722,7 @@ public class QuestMenuScreen extends Screen {
     }
 
     // ── Input ─────────────────────────────────────────────────────────────
-    @Override
-    public boolean mouseScrolled(double mx, double my, double hAmount, float vAmount) {
-        if (activeTab == 0) {
-            scrollY = Math.max(0, scrollY - (int)(vAmount * 12));
-        }
-        return true;
-    }
+
 
     @Override
     public boolean keyPressed(KeyEvent event) {

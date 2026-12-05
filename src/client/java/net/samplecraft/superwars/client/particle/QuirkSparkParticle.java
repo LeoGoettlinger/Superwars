@@ -5,6 +5,7 @@ import net.fabricmc.api.Environment;
 import net.minecraft.client.particle.SpriteSet;
 import net.minecraft.client.particle.SingleQuadParticle;
 import net.minecraft.client.particle.ParticleProvider;
+import net.minecraft.client.particle.ParticleRenderType;
 import net.minecraft.client.particle.Particle;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.particles.SimpleParticleType;
@@ -50,6 +51,11 @@ public class QuirkSparkParticle extends SingleQuadParticle {
         this.xd = (random.nextDouble() - 0.5) * 0.04;
         this.yd = random.nextDouble() * 0.06 + 0.01;
         this.zd = (random.nextDouble() - 0.5) * 0.04;
+    }
+
+    @Override
+    protected ParticleRenderType getLayer() {
+        return ParticleRenderType.SINGLE_QUADS;
     }
 
     @Override
