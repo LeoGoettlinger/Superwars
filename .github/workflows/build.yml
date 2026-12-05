@@ -63,12 +63,21 @@ jobs:
           root = Path(".gradle/loom-cache/minecraftMaven")
           targets = {
               "Entity": ("net.minecraft.world.entity.Entity", ("syncvelocity", "setdeltamovement", "drop(")),
+              "ServerPlayer": ("net.minecraft.server.level.ServerPlayer", ("permissions()", "drop(")),
               "CommandSourceStack": ("net.minecraft.commands.CommandSourceStack", ("permissions()",)),
-              "PermissionSet": ("net.minecraft.server.permissions.PermissionSet", ()),
+              "PermissionSet": ("net.minecraft.server.permissions.PermissionSet", ("hasPermission", "static final")),
               "PermissionLevel": ("net.minecraft.server.permissions.PermissionLevel", ("public static final net.minecraft.server.permissions.PermissionLevel",)),
               "Permission": ("net.minecraft.server.permissions.Permission", ()),
+              "HasCommandLevel": ("net.minecraft.server.permissions.Permission$HasCommandLevel", ()),
+              "Permissions": ("net.minecraft.server.permissions.Permissions", ()),
+              "LevelBasedPermissionSet": ("net.minecraft.server.permissions.LevelBasedPermissionSet", ()),
               "Prediction": ("net.minecraft.util.Prediction", ()),
-              "SoundEvents": ("net.minecraft.sounds.SoundEvents", ("wolf", "axe_strip")),
+              "ConstantValue": ("net.minecraft.world.level.storage.loot.providers.number.floats.ConstantValue", ()),
+              "RangeProvider": ("net.minecraft.world.level.storage.loot.providers.number.RangeProvider", ()),
+              "LootPool": ("net.minecraft.world.level.storage.loot.LootPool", ("setRolls",)),
+              "WolfSoundSet": ("net.minecraft.world.entity.animal.wolf.WolfSoundVariants$SoundSet", ()),
+              "WolfSoundVariant": ("net.minecraft.world.entity.animal.wolf.WolfSoundVariant", ()),
+              "SoundEvents": ("net.minecraft.sounds.SoundEvents", ("wolf", "axe_strip", "ravager_roar")),
           }
           results = {label: [] for label in targets}
           found = set()
