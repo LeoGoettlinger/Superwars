@@ -39,7 +39,7 @@ public abstract class PlayerEntityMixin {
                 // Prevent downward velocity (wall cling)
                 if (sp.getDeltaMovement().y < 0) {
                     sp.setDeltaMovement(sp.getDeltaMovement().x, 0, sp.getDeltaMovement().z);
-                    sp.hurtMarked = true;
+                    sp.syncVelocity = true;
                 }
             }
         }

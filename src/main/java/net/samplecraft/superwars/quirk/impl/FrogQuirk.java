@@ -73,7 +73,7 @@ public class FrogQuirk extends Quirk {
                 Vec3 look = p.getLookAngle();
                 Vec3 target = eye.add(look.scale(20));
                 Vec3 dir = target.subtract(p.position()).normalize().scale(1.5);
-                p.setDeltaMovement(dir); p.hurtMarked = true;
+                p.setDeltaMovement(dir); p.syncVelocity = true;
                 ParticleUtil.beam((ServerLevel)p.level(), eye, target, 0.5, ParticleUtil.dust(0.4f,0.8f,0.3f,1f));
                 setCooldown(c, lvl);
                 return true;
@@ -116,7 +116,7 @@ public class FrogQuirk extends Quirk {
             CombatUtil.dealDamage(target, player, getScaledDamage(level));
             // Pull target toward player
             Vec3 dir = player.position().subtract(target.position()).normalize().scale(0.8);
-            target.setDeltaMovement(dir.x, dir.y + 0.2, dir.z); target.hurtMarked = true;
+            target.setDeltaMovement(dir.x, dir.y + 0.2, dir.z); target.syncVelocity = true;
             if (level >= 10) CombatUtil.applyEffect(target, MobEffects.SLOWNESS, 1, 3);
             // Tongue beam visual
             ParticleUtil.beam(world, eye, target.position().add(0,1,0), 0.3, ParticleUtil.dust(0.4f,0.8f,0.3f,1.2f));

@@ -306,7 +306,7 @@ public class SoundUtil {
 
     // Razor Sharp (Kamakiri)
     public static void bladeExtend(ServerPlayer p) {
-        playAt(p, SoundEvents.AXE_STRIP, 0.8f, 1.5f);
+        playAt(p, SoundEvents.AXE_STRIP.value(), 0.8f, 1.5f);
     }
     public static void bladeSlash(ServerLevel w, Vec3 pos) {
         play(w, pos, SoundEvents.PLAYER_ATTACK_SWEEP, 1.0f, 1.2f);

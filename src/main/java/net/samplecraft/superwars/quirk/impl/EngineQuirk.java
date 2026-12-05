@@ -72,7 +72,7 @@ public class EngineQuirk extends Quirk {
             @Override
             public boolean activate(ServerPlayer p, QuirkComponent c, int lvl) {
                 if (isOnCooldown(c) || !consumeMana(p, lvl)) return false;
-                p.setDeltaMovement(0,p.getDeltaMovement().y,0); p.hurtMarked = true;
+                p.setDeltaMovement(0,p.getDeltaMovement().y,0); p.syncVelocity = true;
                 ServerLevel w = (ServerLevel)p.level();
                 List<LivingEntity> hits = CombatUtil.getEntitiesInRadius(w, p.position(), 3, p);
                 for (LivingEntity e : hits) { CombatUtil.dealDamage(e, p, getScaledDamage(lvl)); CombatUtil.knockback(e, p.position(), 2.0); }

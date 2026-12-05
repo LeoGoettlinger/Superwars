@@ -30,7 +30,7 @@ public class BigFistQuirk extends Quirk {
         {damage[1]=12;damage[2]=14;damage[3]=16;manaCost[1]=30;manaCost[2]=27;manaCost[3]=24;cooldown[1]=320;cooldown[2]=280;cooldown[3]=240;}
         @Override public boolean activate(ServerPlayer p,QuirkComponent c,int l){
             if(isOnCooldown(c)||!consumeMana(p,l))return false;
-            p.setDeltaMovement(0,1.2,0);p.hurtMarked=true;c.setActiveData("gpound_ticks",20);c.setActiveData("gpound_dmg",getScaledDamage(l));
+            p.setDeltaMovement(0,1.2,0);p.syncVelocity=true;c.setActiveData("gpound_ticks",20);c.setActiveData("gpound_dmg",getScaledDamage(l));
             SoundUtil.bigFistSmash((ServerLevel)p.level(),p.position());setCooldown(c,l);return true;}
     });
     addSubAbility(new SubAbility("titanic_clap","Titanic Clap","Clap shockwave: 8 hearts in 8-block radius, all launched.",10,3){

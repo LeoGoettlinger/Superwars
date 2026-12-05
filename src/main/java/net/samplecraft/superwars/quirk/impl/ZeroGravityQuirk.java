@@ -49,7 +49,7 @@ public class ZeroGravityQuirk extends Quirk {
                     if (e instanceof LivingEntity le) {
                         // Slam them down
                         le.setDeltaMovement(le.getDeltaMovement().x, -2.0, le.getDeltaMovement().z);
-                        le.hurtMarked = true;
+                        le.syncVelocity = true;
                         CombatUtil.dealDamage(le, player, 8 + (lvl - 1) * 2f);
                         toRemove.add(entry.getKey());
                     }
@@ -70,7 +70,7 @@ public class ZeroGravityQuirk extends Quirk {
             public boolean activate(ServerPlayer player, QuirkComponent comp, int lvl) {
                 if (isOnCooldown(comp) || !consumeMana(player, lvl)) return false;
                 player.setDeltaMovement(player.getDeltaMovement().x, 1.2, player.getDeltaMovement().z);
-                player.hurtMarked = true;
+                player.syncVelocity = true;
                 // On landing, deal damage (tracked via fall damage flag or scheduled check)
                 comp.setActiveData("zerog_burst_pending", true);
                 setCooldown(comp, lvl);
@@ -105,7 +105,7 @@ public class ZeroGravityQuirk extends Quirk {
                     Vec3 v = e.getDeltaMovement();
                     if (v.y < 0.15) {
                         e.setDeltaMovement(v.x, 0.15, v.z);
-                        e.hurtMarked = true;
+                        e.syncVelocity = true;
                     }
                     FLOATING_ENTITIES.put(e.getUUID(), 20);
                 }
@@ -125,7 +125,7 @@ public class ZeroGravityQuirk extends Quirk {
                 if (isOnCooldown(comp) || !consumeMana(player, lvl)) return false;
                 Vec3 look = player.getLookAngle().scale(2.5);
                 player.setDeltaMovement(look);
-                player.hurtMarked = true;
+                player.syncVelocity = true;
                 comp.setActiveData("comet_home_ticks", 12);
                 comp.setActiveData("comet_home_damage", 10 + (lvl-1)*2f);
                 setCooldown(comp, lvl);

@@ -10,7 +10,7 @@ public class GyrateQuirk extends Quirk {
         {damage[1]=12;damage[2]=14;damage[3]=16;manaCost[1]=22;manaCost[2]=20;manaCost[3]=18;cooldown[1]=240;cooldown[2]=200;cooldown[3]=160;}
         @Override public boolean activate(ServerPlayer p,QuirkComponent c,int l){
             if(isOnCooldown(c)||!consumeMana(p,l))return false;
-            Vec3 look=p.getLookAngle().scale(1.5);p.setDeltaMovement(look);p.hurtMarked=true;
+            Vec3 look=p.getLookAngle().scale(1.5);p.setDeltaMovement(look);p.syncVelocity=true;
             c.setActiveData("drill_ticks",8);c.setActiveData("drill_dmg",getScaledDamage(l));
             SoundUtil.gyrate(p);setCooldown(c,l);return true;}});
     addSubAbility(new SubAbility("gyro_deflect","Gyro Deflect","Rotating arm deflects next projectile back at sender.",6,1){
