@@ -270,7 +270,7 @@ Subsequent builds: ~15–30 seconds (cached)
 | Fabric API attachments | included in Fabric API | Persistent player data (Mana, Quirk) |
 | Java | 25 | Language runtime |
 | Gradle | 9.5.1 (wrapper) | Build system |
-| Fabric Loom | 1.19 | Gradle plugin for Minecraft |
+| Fabric Loom | 1.19-SNAPSHOT | Gradle plugin for Minecraft |
 
 All dependencies are downloaded automatically by Gradle on first build.
 Total download size on first run: ~500–700 MB (Minecraft + mappings + libraries).

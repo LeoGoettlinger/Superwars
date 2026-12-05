@@ -8,6 +8,7 @@
 ### Requirements
 - Java 25
 - Gradle 9.5.1 (wrapper included)
+- Fabric Loom **1.19-SNAPSHOT**
 - Minecraft **26.3** (Loom-provided Mojang mappings)
 - Fabric Loader **0.20.1**
 - Fabric API **0.169.0+26.3**

@@ -1,6 +1,6 @@
 // ============================================================================
 //   SUPERWARS V3 — build.gradle
-//   Minecraft 26.3 | Fabric Loader 0.20.1 | Loom 1.19 | Java 25
+//   Minecraft 26.3 | Fabric Loader 0.20.1 | Loom 1.19-SNAPSHOT | Java 25
 //
 //   Structure (REQUIRED for net.minecraft.client.* access):
 //     src/main/java  — server-side + shared code
