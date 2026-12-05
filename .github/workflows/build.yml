@@ -62,7 +62,7 @@ jobs:
           import subprocess
           root = Path(".gradle/loom-cache/minecraftMaven")
           targets = {
-              "GuiGraphicsExtractor": ("net.minecraft.client.gui.GuiGraphicsExtractor", ("fill(", "drawString", "drawCenteredString", "blit", "renderItem", "scissor", "pose()", "guiRenderState")),
+              "GuiGraphicsExtractor": ("net.minecraft.client.gui.GuiGraphicsExtractor", ("text(", "drawString", "drawCenteredString", "textWithShadow", "border(")),
               "GuiRenderState": ("net.minecraft.client.renderer.state.gui.GuiRenderState", ("public",)),
               "Screen": ("net.minecraft.client.gui.screens.Screen", ("render(", "extractRenderState", "renderBackground")),
               "Gui": ("net.minecraft.client.gui.Gui", ("render(", "extractRenderState")),
