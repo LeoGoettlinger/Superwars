@@ -35,10 +35,11 @@ public class BeastQuirk extends Quirk {
             // Use wolf animal as pack companion (simplified: 3 wolves spawned with strength)
             ServerLevel w=(ServerLevel)p.level();
             for(int i=0;i<3;i++){double a=Math.PI/1.5*i;
-                net.minecraft.world.entity.Entity wolfEnt = net.minecraft.world.entity.EntityType.WOLF.create(w, net.minecraft.world.entity.EntitySpawnReason.NATURAL);
+                net.minecraft.world.entity.EntityType<?> wolfType = net.minecraft.core.registries.BuiltInRegistries.ENTITY_TYPE.get(Identifier.fromNamespaceAndPath("minecraft", "wolf"));
+                net.minecraft.world.entity.Entity wolfEnt = wolfType.create(w, net.minecraft.world.entity.EntitySpawnReason.NATURAL);
                 if (wolfEnt == null) continue;
                 wolfEnt.setPos(p.getX() + Math.cos(a)*2, p.getY(), p.getZ() + Math.sin(a)*2);
-                if (wolfEnt instanceof net.minecraft.world.entity.animal.wolf.Wolf w2) w2.setOwnerUUID(p.getUUID());
+                if (wolfEnt instanceof net.minecraft.world.entity.animal.wolf.Wolf w2) w2.tame(p);
                 if (wolfEnt instanceof net.minecraft.world.entity.LivingEntity wle) wle.addEffect(new MobEffectInstance(MobEffects.STRENGTH,400+(l-1)*20,1,false,false));
                 w.addFreshEntity(wolfEnt);}
             SoundUtil.beastRoar(p);setCooldown(c,l);return true;}});

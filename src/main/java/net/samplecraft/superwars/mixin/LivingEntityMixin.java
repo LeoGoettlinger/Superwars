@@ -1,6 +1,7 @@
 package net.samplecraft.superwars.mixin;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
 
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.damagesource.DamageSource;
@@ -33,11 +34,11 @@ public abstract class LivingEntityMixin {
             net.samplecraft.superwars.stats.PlayerStatsManager.onMobKill(attacker.getUUID());
 
             // Boss-specific quest credit
-            if (self.getType() == net.minecraft.world.entity.EntityType.ELDER_GUARDIAN) {
+            if (self.getType() == BuiltInRegistries.ENTITY_TYPE.get(Identifier.fromNamespaceAndPath("minecraft", "elder_guardian"))) {
                 QuestManager.progressQuest(attacker, Quest.Type.KILL_ELDER_GUARDIAN, 1);
                 net.samplecraft.superwars.stats.PlayerStatsManager.onBossKill(attacker.getUUID());
             }
-            if (self.getType() == net.minecraft.world.entity.EntityType.WARDEN) {
+            if (self.getType() == BuiltInRegistries.ENTITY_TYPE.get(Identifier.fromNamespaceAndPath("minecraft", "warden"))) {
                 QuestManager.progressQuest(attacker, Quest.Type.DEFEAT_WARDEN, 1);
                 net.samplecraft.superwars.stats.PlayerStatsManager.onBossKill(attacker.getUUID());
             }
