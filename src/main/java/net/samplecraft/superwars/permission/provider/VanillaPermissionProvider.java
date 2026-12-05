@@ -2,6 +2,9 @@ package net.samplecraft.superwars.permission.provider;
 
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.permissions.Permission;
+import net.minecraft.server.permissions.PermissionLevel;
+import net.minecraft.server.permissions.PermissionSet;
 import net.samplecraft.superwars.config.ConfigManager;
 import net.samplecraft.superwars.config.PermissionsConfig;
 import net.samplecraft.superwars.permission.SuperwarsPermission;
@@ -30,19 +33,24 @@ public class VanillaPermissionProvider implements PermissionProvider {
         int required = getRequiredLevel(node);
         // Level 0 = everyone
         if (required == 0) return true;
-        // Check op level
-        try { return player.hasPermissions(2); } catch (Exception e) { return false; }
+        // Match the configured vanilla operator level through Minecraft's 26.3 permission API.
+        try { return hasVanillaCommandLevel(player.permissions(), required); } catch (Exception e) { return false; }
     }
 
     @Override
     public boolean hasPermission(CommandSourceStack source, String node) {
         int required = getRequiredLevel(node);
         if (!source.isPlayer()) return true;
-        try { return !source.isPlayer() || source.hasPermission(2); } catch(Exception e) { return false; }
+        try { return hasVanillaCommandLevel(source.permissions(), required); } catch(Exception e) { return false; }
     }
 
     @Override
     public String getName() { return "Vanilla (Op Levels)"; }
+
+    /** Check a vanilla command permission level using the Minecraft 26.3 permission model. */
+    public static boolean hasVanillaCommandLevel(PermissionSet permissions, int level) {
+        return permissions.hasPermission(new Permission.HasCommandLevel(PermissionLevel.byId(level)));
+    }
 
     /**
      * Determine the required op level for a permission node.

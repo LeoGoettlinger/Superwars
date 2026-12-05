@@ -6,8 +6,8 @@ import net.minecraft.world.level.storage.loot.LootPool;
 import net.minecraft.world.level.storage.loot.predicates.LootItemRandomChanceCondition;
 import net.minecraft.world.level.storage.loot.entries.LootItem;
 import net.minecraft.world.level.storage.loot.functions.SetItemCountFunction;
-import net.minecraft.world.level.storage.loot.providers.number.ConstantValue;
-import net.minecraft.world.level.storage.loot.providers.number.UniformGenerator;
+import net.minecraft.world.level.storage.loot.providers.number.floats.ConstantValue;
+import net.minecraft.world.level.storage.loot.providers.number.RangeProvider;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.Identifier;
 import net.samplecraft.superwars.SuperwarsMain;
@@ -88,7 +88,7 @@ public class SuperwarsLootTables {
                 tableBuilder.pool(LootPool.lootPool()
                     .setRolls(ConstantValue.exactly(1f))
                     .add(LootItem.lootTableItem(SuperwarsItems.MAGIC_POINT_SCROLL)
-                        .apply(SetItemCountFunction.setCount(UniformGenerator.between(1f, 3f)))
+                        .apply(SetItemCountFunction.setCount(RangeProvider.between(1f, 3f)))
                         .when(LootItemRandomChanceCondition.randomChance(0.25f)))
                     .build());
             }
@@ -112,7 +112,7 @@ public class SuperwarsLootTables {
                 tableBuilder.pool(LootPool.lootPool()
                     .setRolls(ConstantValue.exactly(1f))
                     .add(LootItem.lootTableItem(SuperwarsItems.TRAINING_TOKEN)
-                        .apply(SetItemCountFunction.setCount(UniformGenerator.between(1f, 2f)))
+                        .apply(SetItemCountFunction.setCount(RangeProvider.between(1f, 2f)))
                         .when(LootItemRandomChanceCondition.randomChance(0.15f)))
                     .build());
             }
@@ -122,7 +122,7 @@ public class SuperwarsLootTables {
                 tableBuilder.pool(LootPool.lootPool()
                     .setRolls(ConstantValue.exactly(1f))
                     .add(LootItem.lootTableItem(SuperwarsItems.MANA_POTION)
-                        .apply(SetItemCountFunction.setCount(UniformGenerator.between(1f, 3f)))
+                        .apply(SetItemCountFunction.setCount(RangeProvider.between(1f, 3f)))
                         .when(LootItemRandomChanceCondition.randomChance(0.3f)))
                     .build());
             }

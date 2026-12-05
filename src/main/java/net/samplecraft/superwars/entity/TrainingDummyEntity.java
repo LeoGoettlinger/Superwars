@@ -83,7 +83,6 @@ public class TrainingDummyEntity extends net.minecraft.world.entity.Mob {
     public TrainingDummyEntity(EntityType<? extends Mob> type, Level world) {
         super((type), world);
         this.setNoAi(false); // AI enabled for movement modes
-        this.setInvulnerable(false);
         this.setNoGravity(false);
         this.currentHp = this.type.maxHp;
     }

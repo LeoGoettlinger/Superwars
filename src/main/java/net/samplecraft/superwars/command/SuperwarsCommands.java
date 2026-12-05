@@ -205,7 +205,7 @@ public class SuperwarsCommands {
                 ctx.getSource().sendSystemMessage(Component.literal("§cNo Quirk assigned!"));
                 return 0;
             }
-            if (!p.getInventory().add(book)) p.drop(book, false);
+            if (!p.getInventory().add(book)) p.drop(book, false, net.minecraft.util.Prediction.SERVER_ONLY);
             ctx.getSource().sendSystemMessage(Component.literal("§aQuirk guide book added to your inventory!"));
             return 1;
         })));
@@ -1254,7 +1254,7 @@ public class SuperwarsCommands {
             spawnAt.getBoundingBox().inflate(200),
             e -> spawner.getUUID().equals(e.getOwnerUuid())).size();
         int cap = net.samplecraft.superwars.config.SuperwarsConfig.get().maxTrainingDummiesPerPlayer;
-        if (mine >= cap && !( ctx.getSource().isPlayer() && ctx.getSource().hasPermission(2) )) {
+        if (mine >= cap && !( ctx.getSource().isPlayer() && net.samplecraft.superwars.permission.provider.VanillaPermissionProvider.hasVanillaCommandLevel(ctx.getSource().permissions(), 2) )) {
             ctx.getSource().sendSystemMessage(Component.literal("§cYou can only have " + cap + " Training Dummies at once!"));
             return 0;
         }

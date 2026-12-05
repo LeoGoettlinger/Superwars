@@ -67,7 +67,7 @@ public class LuckPermsProvider implements PermissionProvider {
             User user = luckPerms.getUserManager().getUser(player.getUUID());
             if (user == null) {
                 // User not loaded yet — fall back to vanilla check
-                try { return player.hasPermissions(2); } catch (Exception e) { return false; }
+                try { return VanillaPermissionProvider.hasVanillaCommandLevel(player.permissions(), 2); } catch (Exception e) { return false; }
             }
             return user.getCachedData()
                 .getPermissionData(QueryOptions.nonContextual())
@@ -77,7 +77,7 @@ public class LuckPermsProvider implements PermissionProvider {
             SuperwarsMain.LOGGER.warn("[Permissions] LuckPerms check failed for {}/{}: {}",
                 player.getName().getString(), node, e.getMessage());
             // Safe fallback
-            try { return player.hasPermissions(2); } catch (Exception ex) { return false; }
+            try { return VanillaPermissionProvider.hasVanillaCommandLevel(player.permissions(), 2); } catch (Exception ex) { return false; }
         }
     }
 
@@ -91,7 +91,7 @@ public class LuckPermsProvider implements PermissionProvider {
             if (player == null) return true;
             return hasPermission(player, node);
         } catch (Exception e) {
-            try { return !source.isPlayer() || source.hasPermission(2); } catch(Exception ex) { return false; }
+            try { return !source.isPlayer() || VanillaPermissionProvider.hasVanillaCommandLevel(source.permissions(), 2); } catch(Exception ex) { return false; }
         }
     }
 

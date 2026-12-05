@@ -40,7 +40,7 @@ public class StatsPackets {
             boolean adminView = buf.readBoolean();
             ServerPlayer requester = ctx.player();
             ctx.server().execute(() -> {
-                if (adminView && !requester.hasPermissions(2)) { requester.sendSystemMessage(Component.literal("§cInsufficient permissions.")); return; }
+                if (adminView && !net.samplecraft.superwars.permission.provider.VanillaPermissionProvider.hasVanillaCommandLevel(requester.permissions(), 2)) { requester.sendSystemMessage(Component.literal("§cInsufficient permissions.")); return; }
                 Optional<PlayerStatsRow> rowOpt = PlayerStatsTable.get(targetUuid);
                 if (rowOpt.isEmpty()) { requester.sendSystemMessage(Component.literal("§cNo stats found.")); return; }
                 PlayerStatsRow row = rowOpt.get(); int totalPlayers = PlayerStatsTable.getTotalPlayers(); String formatted;

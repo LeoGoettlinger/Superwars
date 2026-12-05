@@ -181,7 +181,7 @@ public class SoundUtil {
 
     // Anivoice (Koda)
     public static void anivoiceCommand(ServerPlayer p) {
-        playAt(p, SoundEvents.ENTITY_WOLF_HOWL.value(), 0.7f, 0.7f);
+        playAt(p, SoundEvents.WARDEN_ROAR, 0.7f, 0.7f);
     }
 
     // Sugar Rush (Sato)
@@ -404,8 +404,8 @@ public class SoundUtil {
 
     // Hound Dog (Inui)
     public static void houndHowl(ServerPlayer p) {
-        playAt(p, SoundEvents.ENTITY_WOLF_HOWL.value(), 1.0f, 0.7f);
-        playAt(p, SoundEvents.ENTITY_WOLF_GROWL.value(), 0.8f, 0.5f);
+        playAt(p, SoundEvents.WARDEN_ROAR, 1.0f, 0.7f);
+        playAt(p, SoundEvents.WARDEN_SONIC_BOOM, 0.8f, 0.5f);
     }
 
     // Somnambulist (Midnight)
