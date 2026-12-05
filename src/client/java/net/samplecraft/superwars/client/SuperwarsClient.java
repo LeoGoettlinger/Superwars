@@ -106,7 +106,7 @@ public class SuperwarsClient implements ClientModInitializer {
         OPEN_QUEST_MENU  = reg("open_quest_menu",             77,     cat);
     }
 
-    private KeyMapping reg(String id, int key, String cat) {
+    private KeyMapping reg(String id, int key, KeyMapping.Category cat) {
         return KeyMappingHelper.registerKeyMapping(new KeyMapping(
             "key.superwars." + id, InputConstants.Type.KEYBOARD, key, cat));
     }
