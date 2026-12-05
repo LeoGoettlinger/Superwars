@@ -153,6 +153,13 @@ public class StatsScreen extends Screen {
     public boolean isPauseScreen() { return false; }
 
     @Override
+    public boolean mouseScrolled(double mouseX, double mouseY, double horizontalAmount, double verticalAmount) {
+        if (verticalAmount > 0 && currentPage > 0) currentPage--;
+        if (verticalAmount < 0 && currentPage < totalPages - 1) currentPage++;
+        return true;
+    }
+
+    @Override
     public boolean keyPressed(KeyEvent event) {
         // Arrow key navigation
         if (event.key() == 265 /* UP */ || event.key() == 75 /* K */) {

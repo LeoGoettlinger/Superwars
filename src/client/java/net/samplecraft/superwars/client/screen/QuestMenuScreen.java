@@ -722,7 +722,13 @@ public class QuestMenuScreen extends Screen {
     }
 
     // ── Input ─────────────────────────────────────────────────────────────
-
+    @Override
+    public boolean mouseScrolled(double mouseX, double mouseY, double horizontalAmount, double verticalAmount) {
+        if (activeTab == 0) {
+            scrollY = Math.max(0, scrollY - (int) (verticalAmount * 12));
+        }
+        return true;
+    }
 
     @Override
     public boolean keyPressed(KeyEvent event) {
