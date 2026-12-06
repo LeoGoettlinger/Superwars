@@ -70,6 +70,7 @@ public class SuperwarsNetwork {
         PayloadTypeRegistry.clientboundPlay().register(type(OPEN_QUEST_MENU),   codec(OPEN_QUEST_MENU));
         PayloadTypeRegistry.clientboundPlay().register(type(QUEST_COMPLETE),    codec(QUEST_COMPLETE));
         // C2S
+        PayloadTypeRegistry.serverboundPlay().register(type(OPEN_QUEST_MENU),       codec(OPEN_QUEST_MENU));
         PayloadTypeRegistry.serverboundPlay().register(type(ABILITY_ACTIVATE),     codec(ABILITY_ACTIVATE));
         PayloadTypeRegistry.serverboundPlay().register(type(MANA_UPGRADE_REQUEST),  codec(MANA_UPGRADE_REQUEST));
         PayloadTypeRegistry.serverboundPlay().register(type(QUIRK_UPGRADE_REQUEST), codec(QUIRK_UPGRADE_REQUEST));
