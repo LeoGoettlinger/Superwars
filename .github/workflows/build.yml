@@ -55,7 +55,7 @@ jobs:
           from pathlib import Path
           log = Path("server-smoke.log")
           lines = log.read_text(errors="replace").splitlines() if log.exists() else ["Server smoke test did not create a log."]
-          markers = ("[main/ERROR]", "InvalidInjectionException", "Critical injection failure", "Error loading class", "FAILED during APPLY")
+          markers = ("[main/ERROR]", "InvalidInjectionException", "Critical injection failure", "Error loading class", "FAILED during APPLY", "Caused by:", "Exception:")
           indices = [i for i, line in enumerate(lines) if any(marker in line for marker in markers)]
           if indices:
               selected = []
