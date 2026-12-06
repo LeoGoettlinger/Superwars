@@ -61,7 +61,8 @@ jobs:
           PY
 
   release-asset:
-    if: startsWith(github.ref, 'refs/tags/v')
+    # Tags publish automatically; the marker allows a one-time branch-run asset backfill.
+    if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'push' && contains(github.event.head_commit.message, '[asset-backfill]'))
     needs: build
     permissions:
       actions: read
@@ -86,7 +87,24 @@ jobs:
           fi
           echo "file=${jars[0]}" >> "$GITHUB_OUTPUT"
 
+      - name: Resolve release tag
+        id: release
+        shell: bash
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            tag="$GITHUB_REF_NAME"
+          else
+            tag="v3.0.0"
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
       - name: Attach jar to GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload "$GITHUB_REF_NAME" "${{ steps.package.outputs.file }}" --clobber
+        shell: bash
+        run: |
+          if ! output=$(gh release upload "${{ steps.release.outputs.tag }}" "${{ steps.package.outputs.file }}" --repo "$GITHUB_REPOSITORY" --clobber 2>&1); then
+            while IFS= read -r line; do echo "::error::$line"; done <<< "$output"
+            exit 1
+          fi
+          echo "$output"
