@@ -11,7 +11,7 @@ public class HoundDogQuirk extends Quirk {
         {damage[1]=10;damage[2]=12;damage[3]=14;manaCost[1]=20;manaCost[2]=18;manaCost[3]=16;cooldown[1]=240;cooldown[2]=200;cooldown[3]=160;}
         @Override public boolean activate(ServerPlayer p,QuirkComponent c,int l){
             if(isOnCooldown(c)||!consumeMana(p,l))return false;
-            Vec3 look=p.getLookAngle().normalize().scale(1.5);p.setDeltaMovement(look.x,0.8,look.z);p.hurtMarked=true;
+            Vec3 look=p.getLookAngle().normalize().scale(1.5);p.setDeltaMovement(look.x,0.8,look.z);p.syncVelocity=true;
             c.setActiveData("lunge_ticks",15);c.setActiveData("lunge_dmg",getScaledDamage(l));
             SoundUtil.houndHowl(p);setCooldown(c,l);return true;}});
     addSubAbility(new SubAbility("feral_bite","Feral Bite","Bite within 2 blocks: 12 hearts + Poison II for 3s.",6,1){

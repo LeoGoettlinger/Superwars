@@ -41,7 +41,7 @@ public class ExcavationQuirk extends Quirk {
         @Override public boolean activate(ServerPlayer p,QuirkComponent c,int l){
             if(isOnCooldown(c)||!consumeMana(p,l))return false;
             ServerLevel w=(ServerLevel)p.level();Vec3 center=p.position().add(p.getLookAngle().scale(8));
-            CombatUtil.getEntitiesInRadius(w,center,10,p).forEach(e->{CombatUtil.dealDamage(e,p,getScaledDamage(l));e.setDeltaMovement(e.getDeltaMovement().x,-0.5,e.getDeltaMovement().z);e.hurtMarked=true;});
+            CombatUtil.getEntitiesInRadius(w,center,10,p).forEach(e->{CombatUtil.dealDamage(e,p,getScaledDamage(l));e.setDeltaMovement(e.getDeltaMovement().x,-0.5,e.getDeltaMovement().z);e.syncVelocity=true;});
             ParticleUtil.sphere(w,center,10,80,ParticleTypes.CLOUD);
             SoundUtil.excavate(p);setCooldown(c,l);return true;}});}
     @Override public boolean activate(ServerPlayer player,QuirkComponent component,int held){

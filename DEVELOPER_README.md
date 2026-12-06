@@ -6,24 +6,15 @@
 ## Build & Setup
 
 ### Requirements
-- Java 21+
-- Gradle 8+ (wrapper included)
-- Minecraft **1.21.4** (Yarn mappings 1.21.4+build.8)
-- Fabric Loader **0.16.9+**
-- Fabric API **0.110.0+1.21.4**
+- Java 25
+- Gradle 9.8.0 (wrapper included)
+- Fabric Loom **1.19-SNAPSHOT**
+- Minecraft **26.3** (Loom-provided Mojang mappings)
+- Fabric Loader **0.20.1**
+- Fabric API **0.169.0+26.3**
 
-### Required Third-Party Library
-This mod uses **Cardinal Components API** for persistent player data (Mana, Quirk components).
-
-Add to `build.gradle` dependencies block:
-```groovy
-modImplementation "dev.onyxstudios.cardinal-components-api:cardinal-components-api:6.1.1"
-```
-
-Add to `fabric.mod.json` entrypoints:
-```json
-"cardinal-components": ["net.samplecraft.superwars.registry.SuperwarsComponents"]
-```
+### Persistent player state
+Player data is stored with Fabric API's attachment API. Fabric API is already a declared dependency; no separate Cardinal Components API (CCA) dependency or entrypoint is required.
 
 ### Build
 ```bash
@@ -147,7 +138,7 @@ superwars/src/main/java/net/samplecraft/superwars/
 │   ├── AbilityRegistry.java        ← Universal ability registry
 │   ├── QuirkRegistry.java          ← All 52 Quirk registrations
 │   ├── QuestRegistry.java          ← Quest template registry
-│   ├── SuperwarsComponents.java    ← Cardinal Components registration
+│   ├── SuperwarsComponents.java    ← Fabric persistent attachment registration
 │   ├── SuperwarsEffects.java       ← (custom status effects placeholder)
 │   ├── SuperwarsEntities.java      ← ShadowClone, Cannon entity types
 │   ├── SuperwarsParticles.java     ← (custom particle placeholder)

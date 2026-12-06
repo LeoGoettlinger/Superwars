@@ -62,7 +62,7 @@ public class HardeningQuirk extends Quirk {
                 if (!c.isToggleActive("hardened")) { p.sendSystemMessage(net.minecraft.network.chat.Component.literal("§cMust be hardened!")); return false; }
                 if (isOnCooldown(c) || !consumeMana(p, lvl)) return false;
                 Vec3 look = p.getLookAngle().scale(1.8);
-                p.setDeltaMovement(look); p.hurtMarked = true;
+                p.setDeltaMovement(look); p.syncVelocity = true;
                 c.setActiveData("hardened_dash_ticks", 6);
                 c.setActiveData("hardened_dash_dmg", getScaledDamage(lvl));
                 setCooldown(c, lvl);

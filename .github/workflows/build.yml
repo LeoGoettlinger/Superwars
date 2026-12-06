@@ -1,0 +1,170 @@
+name: Build
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Compile and package (Minecraft 26.3)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v5
+
+      - name: Set up Java 25
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: gradle
+
+      - name: Make Gradle wrapper executable
+        run: chmod +x ./gradlew
+
+      - name: Build mod and run checks
+        id: gradle-build
+        run: |
+          set -o pipefail
+          ./gradlew --no-daemon clean build --stacktrace 2>&1 | tee gradle-build.log
+
+      - name: Smoke test dedicated server startup
+        id: server-smoke
+        run: |
+          mkdir -p run
+          printf 'eula=true\n' > run/eula.txt
+          set +e
+          timeout 90s ./gradlew --no-daemon runServer --console=plain > server-smoke.log 2>&1
+          status=$?
+          set -e
+          if grep -q 'Done (' server-smoke.log; then
+            echo "Dedicated server reached the ready state (timeout status: $status)."
+          else
+            cat server-smoke.log
+            exit 1
+          fi
+
+      - name: Report server smoke failure
+        if: always() && steps.server-smoke.outcome == 'failure'
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          log = Path("server-smoke.log")
+          lines = log.read_text(errors="replace").splitlines() if log.exists() else ["Server smoke test did not create a log."]
+          markers = ("[main/ERROR]", "InvalidInjectionException", "Critical injection failure", "Error loading class", "FAILED during APPLY", "Caused by:", "Exception:")
+          indices = [i for i, line in enumerate(lines) if any(marker in line for marker in markers)]
+          if indices:
+              selected = []
+              for i in indices:
+                  selected.extend(lines[max(0, i - 1):min(len(lines), i + 6)])
+              lines = list(dict.fromkeys(selected))
+          else:
+              lines = lines[-80:]
+          message = "\\n".join(lines).replace("%", "%25").replace("\\r", "%0D").replace("\\n", "%0A")
+          print(f"::error title=Dedicated server smoke failure::{message}")
+          PY
+
+      - name: Smoke test client startup
+        id: client-smoke
+        run: |
+          set +e
+          timeout 90s xvfb-run -a env LIBGL_ALWAYS_SOFTWARE=1 ./gradlew --no-daemon runClient --console=plain > client-smoke.log 2>&1
+          status=$?
+          set -e
+          if grep -q 'Reloading ResourceManager' client-smoke.log; then
+            echo "Client reached resource loading (timeout status: $status)."
+          elif grep -q 'Failed to create backend OpenGL' client-smoke.log && ! grep -Eq 'Mixin apply for mod superwars failed|InvalidInjectionException' client-smoke.log; then
+            echo "Client mixin bootstrap passed; this headless runner lacks a usable OpenGL context."
+          else
+            cat client-smoke.log
+            exit 1
+          fi
+
+      - name: Report client smoke failure
+        if: always() && steps.client-smoke.outcome == 'failure'
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          log = Path("client-smoke.log")
+          lines = log.read_text(errors="replace").splitlines() if log.exists() else ["Client smoke test did not create a log."]
+          markers = ("[main/ERROR]", "[Render thread/ERROR]", "InvalidInjectionException", "Critical injection failure", "Error loading class", "FAILED during APPLY", "Caused by:", "Exception:")
+          indices = [i for i, line in enumerate(lines) if any(marker in line for marker in markers)]
+          if indices:
+              selected = []
+              for i in indices:
+                  selected.extend(lines[max(0, i - 1):min(len(lines), i + 6)])
+              lines = list(dict.fromkeys(selected))
+          else:
+              lines = lines[-80:]
+          message = "\\n".join(lines).replace("%", "%25").replace("\\r", "%0D").replace("\\n", "%0A")
+          print(f"::error title=Client smoke failure::{message}")
+          PY
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: superwars-${{ github.sha }}
+          path: build/libs/*.jar
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Publish build failure details
+        if: failure() && steps.gradle-build.outcome == 'failure'
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          log = Path("gradle-build.log")
+          lines = log.read_text(errors="replace").splitlines() if log.exists() else ["Gradle did not produce a log file."]
+          indices = [i for i, line in enumerate(lines) if ": error:" in line]
+          if indices:
+              blocks = ["\n".join(lines[i:min(i + 7, len(lines))]) for i in indices]
+          else:
+              markers = ("FAILURE:", "* What went wrong:", "BUILD FAILED", "Could not resolve", "Could not find")
+              start = next((i for i, line in enumerate(lines) if any(marker in line for marker in markers)), 0)
+              blocks = ["\n".join(lines[start:start + 60])]
+          for group, start in enumerate(range(0, len(blocks), 8), 1):
+              message = "\n".join(blocks[start:start + 8])
+              message = message.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+              print(f"::error title=Gradle failure details {group}::{message}")
+          PY
+
+  release-asset:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    permissions:
+      actions: read
+      contents: write
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download built jars
+        uses: actions/download-artifact@v4
+        with:
+          name: superwars-${{ github.sha }}
+          path: release-artifacts
+
+      - name: Select runtime jar
+        id: package
+        shell: bash
+        run: |
+          mapfile -t jars < <(find release-artifacts -type f -name '*.jar' ! -name '*-sources.jar' ! -name '*-dev.jar' | sort)
+          if [[ ${#jars[@]} -ne 1 ]]; then
+            echo "Expected exactly one runtime jar, found ${#jars[@]}"
+            find release-artifacts -type f -print
+            exit 1
+          fi
+          echo "file=${jars[0]}" >> "$GITHUB_OUTPUT"
+
+      - name: Attach jar to GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          if ! output=$(gh release upload "$GITHUB_REF_NAME" "${{ steps.package.outputs.file }}" --repo "$GITHUB_REPOSITORY" --clobber 2>&1); then
+            while IFS= read -r line; do echo "::error::$line"; done <<< "$output"
+            exit 1
+          fi
+          echo "$output"

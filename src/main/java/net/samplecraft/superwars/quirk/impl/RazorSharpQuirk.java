@@ -25,7 +25,7 @@ public class RazorSharpQuirk extends Quirk {
         {damage[1]=14;damage[2]=16;damage[3]=18;manaCost[1]=32;manaCost[2]=28;manaCost[3]=25;cooldown[1]=400;cooldown[2]=360;cooldown[3]=320;}
         @Override public boolean activate(ServerPlayer p,QuirkComponent c,int l){
             if(isOnCooldown(c)||!consumeMana(p,l))return false;
-            p.setDeltaMovement(p.getLookAngle().scale(1.2).add(0,0.8,0));p.hurtMarked=true;
+            p.setDeltaMovement(p.getLookAngle().scale(1.2).add(0,0.8,0));p.syncVelocity=true;
             c.setActiveData("mantis_pending",true);c.setActiveData("mantis_dmg",getScaledDamage(l));
             SoundUtil.bladeExtend(p);setCooldown(c,l);return true;}});
     addSubAbility(new SubAbility("reaping_cross","Reaping Cross","X-pattern slashes: 12 hearts per slash (2 directions).",10,3){

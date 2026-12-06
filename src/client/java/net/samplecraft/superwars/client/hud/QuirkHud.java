@@ -1,9 +1,11 @@
 package net.samplecraft.superwars.client.hud;
 
+import net.samplecraft.superwars.client.hud.GuiDrawUtil;
+
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.resources.Identifier;
 import net.samplecraft.superwars.SuperwarsMain;
@@ -45,15 +47,15 @@ public class QuirkHud {
 
     private static float animPhase = 0f;
 
-    public static void render(GuiGraphics ctx, DeltaTracker ticker) {
+    public static void render(GuiGraphicsExtractor ctx, DeltaTracker ticker) {
         Minecraft mc = Minecraft.getInstance();
-        if (mc.player == null || mc.options.hudHidden || ClientState.quirkId == null) return;
+        if (mc.player == null || ClientState.quirkId == null) return;
 
-        float delta = ticker.getLastFrameDuration();
+        float delta = ticker.getRealtimeDeltaTicks();
         animPhase = (animPhase + delta * 0.06f) % (2 * (float)Math.PI);
 
-        int sw = mc.getWindow().getScaledWidth();
-        int sh = mc.getWindow().getScaledHeight();
+        int sw = mc.getWindow().getGuiScaledWidth();
+        int sh = mc.getWindow().getGuiScaledHeight();
 
         // Anchor: above hotbar (hotbar ~22px, so start at sh-45)
         int baseX = sw - 6;
@@ -61,27 +63,27 @@ public class QuirkHud {
 
         // ── Magic Points ─────────────────────────────────────────────────
         String mpStr = "✦ " + ClientState.magicPoints + " MP";
-        int mpW = mc.textRenderer.getWidth(mpStr);
+        int mpW = mc.font.width(mpStr);
         int mpX = baseX - mpW;
         int mpY = baseY - 28;
         // Shadow + text
-        ctx.drawText(mc.textRenderer, mpStr, mpX + 1, mpY + 1, 0x55000000, false);
-        ctx.drawText(mc.textRenderer, mpStr, mpX, mpY, 0xFFFFAA00, false);
+        ctx.text(mc.font, mpStr, mpX + 1, mpY + 1, 0x55000000, false);
+        ctx.text(mc.font, mpStr, mpX, mpY, 0xFFFFAA00, false);
 
         // ── Quirk Name Pill ───────────────────────────────────────────────
         String quirkName = ClientState.quirkName != null ? ClientState.quirkName : ClientState.quirkId;
         if (quirkName != null && quirkName.length() > 16) quirkName = quirkName.substring(0, 16) + "…";
         String quirkLabel = "⚡ " + quirkName + "  Lv" + ClientState.quirkLevel;
-        int pillW = mc.textRenderer.getWidth(quirkLabel) + 10;
+        int pillW = mc.font.width(quirkLabel) + 10;
         int pillX = baseX - pillW;
         int pillY = mpY + 10;
 
         // Pill background
         ctx.fill(pillX - 1, pillY - 1, baseX + 1, pillY + 10, 0xAA000000);
         ctx.fill(pillX, pillY, baseX, pillY + 9, 0xCC101530);
-        ctx.drawBorder(pillX, pillY, pillW, 9, 0x88224488);
+        GuiDrawUtil.drawBorder(ctx, pillX, pillY, pillW, 9, 0x88224488);
         // Pill text
-        ctx.drawText(mc.textRenderer, quirkLabel, pillX + 5, pillY + 1,
+        ctx.text(mc.font, quirkLabel, pillX + 5, pillY + 1,
             ClientState.quirkLevel >= 10 ? 0xFFFFCC44 : 0xFFDDCC55, false);
 
         // ── Ability Slots ─────────────────────────────────────────────────
@@ -108,7 +110,7 @@ public class QuirkHud {
         // (communicated via ClientState if we add gcdTicks)
     }
 
-    private static void drawAbilitySlot(GuiGraphics ctx, Minecraft mc,
+    private static void drawAbilitySlot(GuiGraphicsExtractor ctx, Minecraft mc,
                                          int x, int y, int index,
                                          String keyLabel, int cooldownTicks,
                                          boolean unlocked, int borderColor, float phase) {
@@ -125,9 +127,9 @@ public class QuirkHud {
             // Locked slot: grey cross-hatch pattern
             ctx.fill(x, y, x + S, y + S, 0x44666666);
             // Lock icon
-            ctx.drawText(mc.textRenderer, "§7🔒", x + 5, y + 6, 0xAA888888, false);
+            ctx.text(mc.font, "§7🔒", x + 5, y + 6, 0xAA888888, false);
             // Grey border
-            ctx.drawBorder(x, y, S, S, 0x44666666);
+            GuiDrawUtil.drawBorder(ctx, x, y, S, S, 0x44666666);
             return;
         }
 
@@ -135,14 +137,14 @@ public class QuirkHud {
         int br = (borderColor >> 16) & 0xFF;
         int bg_ = (borderColor >> 8) & 0xFF;
         int bb = borderColor & 0xFF;
-        ctx.drawBorder(x, y, S, S, borderColor | 0xCC000000);
+        GuiDrawUtil.drawBorder(ctx, x, y, S, S, borderColor | 0xCC000000);
 
         // ── Inner colour tint ─────────────────────────────────────────────
         ctx.fill(x + 1, y + 1, x + S - 1, y + S - 1,
             0x22000000 | (br/3 << 16) | (bg_/3 << 8) | bb/3);
 
         // ── Key label (top-left) ──────────────────────────────────────────
-        ctx.drawText(mc.textRenderer, "§8" + keyLabel, x + 2, y + 1, 0xAA888888, false);
+        ctx.text(mc.font, "§8" + keyLabel, x + 2, y + 1, 0xAA888888, false);
 
         if (cooldownTicks > 0) {
             // ── COOLDOWN SWEEP ────────────────────────────────────────────
@@ -157,10 +159,10 @@ public class QuirkHud {
             // Cooldown seconds text (large, centered)
             int secs = cooldownTicks / 20 + 1;
             String cdStr = secs >= 10 ? String.valueOf(secs) : String.valueOf(secs);
-            int tw = mc.textRenderer.getWidth(cdStr);
-            ctx.drawText(mc.textRenderer, cdStr,
+            int tw = mc.font.width(cdStr);
+            ctx.text(mc.font, cdStr,
                 x + S/2 - tw/2 + 1, y + S/2 - 3 + 1, 0x66000000, false);
-            ctx.drawText(mc.textRenderer, cdStr,
+            ctx.text(mc.font, cdStr,
                 x + S/2 - tw/2, y + S/2 - 3, 0xFFFF5555, false);
 
         } else {
@@ -185,7 +187,7 @@ public class QuirkHud {
      * Draw a clock-sweep cooldown overlay.
      * Fills a clockwise arc from top, covering `fraction` of the slot.
      */
-    private static void drawCooldownSweep(GuiGraphics ctx, int x, int y, int size, float fraction) {
+    private static void drawCooldownSweep(GuiGraphicsExtractor ctx, int x, int y, int size, float fraction) {
         if (fraction <= 0) return;
         int cx = x + size / 2;
         int cy = y + size / 2;

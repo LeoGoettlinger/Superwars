@@ -181,7 +181,7 @@ public class SoundUtil {
 
     // Anivoice (Koda)
     public static void anivoiceCommand(ServerPlayer p) {
-        playAt(p, SoundEvents.ENTITY_WOLF_HOWL.value(), 0.7f, 0.7f);
+        playAt(p, SoundEvents.WARDEN_ROAR, 0.7f, 0.7f);
     }
 
     // Sugar Rush (Sato)
@@ -306,7 +306,7 @@ public class SoundUtil {
 
     // Razor Sharp (Kamakiri)
     public static void bladeExtend(ServerPlayer p) {
-        playAt(p, SoundEvents.AXE_STRIP, 0.8f, 1.5f);
+        playAt(p, SoundEvents.AXE_STRIP.value(), 0.8f, 1.5f);
     }
     public static void bladeSlash(ServerLevel w, Vec3 pos) {
         play(w, pos, SoundEvents.PLAYER_ATTACK_SWEEP, 1.0f, 1.2f);
@@ -404,8 +404,8 @@ public class SoundUtil {
 
     // Hound Dog (Inui)
     public static void houndHowl(ServerPlayer p) {
-        playAt(p, SoundEvents.ENTITY_WOLF_HOWL.value(), 1.0f, 0.7f);
-        playAt(p, SoundEvents.ENTITY_WOLF_GROWL.value(), 0.8f, 0.5f);
+        playAt(p, SoundEvents.WARDEN_ROAR, 1.0f, 0.7f);
+        playAt(p, SoundEvents.WARDEN_SONIC_BOOM, 0.8f, 0.5f);
     }
 
     // Somnambulist (Midnight)

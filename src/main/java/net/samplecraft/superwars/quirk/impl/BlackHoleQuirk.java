@@ -47,19 +47,19 @@ public class BlackHoleQuirk extends Quirk {
             Vec3 look=player.getLookAngle();double range=5+lv*0.5;
             CombatUtil.getEntitiesInCone(w,player.getEyePosition(),look,range,15,player).forEach(e->{
                 if(player.tickCount%20==0)CombatUtil.dealDamage(e,player,getScaledDamage(lv));
-                Vec3 pull=player.position().subtract(e.position()).normalize().scale(0.2);e.setDeltaMovement(e.getDeltaMovement().add(pull));e.hurtMarked=true;});
+                Vec3 pull=player.position().subtract(e.position()).normalize().scale(0.2);e.setDeltaMovement(e.getDeltaMovement().add(pull));e.syncVelocity=true;});
             if(player.tickCount%3==0)ParticleUtil.cone(w,player.getEyePosition(),look,range,15,10,ParticleTypes.PORTAL);}
         // Singularity
         Object st=component.getActiveData("singularity_ticks");
         if(st instanceof Integer t&&t>0){component.setActiveData("singularity_ticks",t-1);
             Object sp=component.getActiveData("singularity_pos");
-            if(sp instanceof Vec3 pos){CombatUtil.getEntitiesInRadius(w,pos,5,player).forEach(e->{Vec3 pull=pos.subtract(e.position()).normalize().scale(0.25);e.setDeltaMovement(e.getDeltaMovement().add(pull));e.hurtMarked=true;});
+            if(sp instanceof Vec3 pos){CombatUtil.getEntitiesInRadius(w,pos,5,player).forEach(e->{Vec3 pull=pos.subtract(e.position()).normalize().scale(0.25);e.setDeltaMovement(e.getDeltaMovement().add(pull));e.syncVelocity=true;});
                 if(player.tickCount%5==0)ParticleUtil.sphere(w,pos,3,10,ParticleTypes.PORTAL);}}
         // Event horizon
         Object eh=component.getActiveData("event_horizon_ticks");
         if(eh instanceof Integer t&&t>0){component.setActiveData("event_horizon_ticks",t-1);
             float dps=(float)(double)component.getActiveData("event_horizon_dps");
-            if(t%20==0)CombatUtil.getEntitiesInRadius(w,player.position(),15,player).forEach(e->{CombatUtil.dealDamage(e,player,dps);Vec3 pull=player.position().subtract(e.position()).normalize().scale(0.4);e.setDeltaMovement(pull);e.hurtMarked=true;});
+            if(t%20==0)CombatUtil.getEntitiesInRadius(w,player.position(),15,player).forEach(e->{CombatUtil.dealDamage(e,player,dps);Vec3 pull=player.position().subtract(e.position()).normalize().scale(0.4);e.setDeltaMovement(pull);e.syncVelocity=true;});
             if(player.tickCount%4==0){ParticleUtil.sphere(w,player.position(),15,20,ParticleTypes.PORTAL);ParticleUtil.sphere(w,player.position(),5,15,ParticleTypes.PORTAL);}}
     }
 }

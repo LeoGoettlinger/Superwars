@@ -37,7 +37,7 @@ public class TapeQuirk extends Quirk {
             @Override public boolean activate(ServerPlayer p,QuirkComponent c,int l){
                 if(isOnCooldown(c)||!consumeMana(p,l))return false;
                 Vec3 look=p.getLookAngle();
-                p.setDeltaMovement(look.scale(1.5).add(0,0.5,0));p.hurtMarked=true;
+                p.setDeltaMovement(look.scale(1.5).add(0,0.5,0));p.syncVelocity=true;
                 c.setActiveData("swing_ticks",12);c.setActiveData("swing_dmg",getScaledDamage(l));
                 ParticleUtil.beam((ServerLevel)p.level(),p.position().add(0,1,0),p.position().add(0,6,0).add(look.scale(5)),0.5,ParticleUtil.dust(0.9f,0.9f,0.9f,1.2f));
                 SoundUtil.tapeShoot(p);setCooldown(c,l);return true;}
@@ -77,7 +77,7 @@ public class TapeQuirk extends Quirk {
             // Grapple to block
             Vec3 tp=player.getEyePosition().add(look.scale(range));
             Vec3 dir=tp.subtract(player.position()).normalize().scale(1.3);
-            player.setDeltaMovement(dir);player.hurtMarked=true;
+            player.setDeltaMovement(dir);player.syncVelocity=true;
             ParticleUtil.beam(w,player.getEyePosition(),tp,0.3,ParticleUtil.dust(0.9f,0.9f,0.9f,1.2f));
         }
         SoundUtil.tapeShoot(player);setCooldown(component,lv);return true;

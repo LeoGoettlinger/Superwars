@@ -50,7 +50,7 @@ public class ChidoriAbility extends UniversalAbility {
 
         // Dash player forward
         player.setDeltaMovement(look.scale(2.0));
-        player.hurtMarked = true;
+        player.syncVelocity = true;
         component.setActiveData("chidori_dash_ticks", (int)(dashRange / 2));
         component.setActiveData("chidori_dash_look", look);
         component.setActiveData("chidori_dash_dmg", DAMAGE[upgradeLevel] * SuperwarsConfig.get().universalAbilityDamageMultiplier);

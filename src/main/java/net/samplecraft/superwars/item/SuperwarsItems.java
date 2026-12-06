@@ -4,6 +4,7 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.core.Registry;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.network.chat.Component;
@@ -31,14 +32,20 @@ public class SuperwarsItems {
 
 
     public static void register() {
-        QUIRK_CRYSTAL    = reg("quirk_crystal",    new QuirkCrystalItem(new Item.Properties().stacksTo(1)));
-        MAGIC_POINT_SCROLL = reg("magic_point_scroll", new MagicPointScrollItem(new Item.Properties().stacksTo(16)));
-        ABILITY_TOME     = reg("ability_tome",     new AbilityTomeItem(new Item.Properties().stacksTo(1)));
-        TRAINING_TOKEN   = reg("training_token",   new TrainingTokenItem(new Item.Properties().stacksTo(16)));
-        MANA_POTION      = reg("mana_potion",      new ManaPotionItem(new Item.Properties().stacksTo(16)));
-        DUEL_GAUNTLET    = reg("duel_gauntlet",    new DuelGauntletItem(new Item.Properties().stacksTo(1)));
+        QUIRK_CRYSTAL      = reg("quirk_crystal", new QuirkCrystalItem(properties("quirk_crystal", 1)));
+        MAGIC_POINT_SCROLL = reg("magic_point_scroll", new MagicPointScrollItem(properties("magic_point_scroll", 16)));
+        ABILITY_TOME       = reg("ability_tome", new AbilityTomeItem(properties("ability_tome", 1)));
+        TRAINING_TOKEN     = reg("training_token", new TrainingTokenItem(properties("training_token", 16)));
+        MANA_POTION        = reg("mana_potion", new ManaPotionItem(properties("mana_potion", 16)));
+        DUEL_GAUNTLET      = reg("duel_gauntlet", new DuelGauntletItem(properties("duel_gauntlet", 1)));
 
         // Creative tab registration skipped for MC 26.1 compatibility
+    }
+
+    private static Item.Properties properties(String name, int maxStackSize) {
+        Identifier id = Identifier.fromNamespaceAndPath(SuperwarsMain.MOD_ID, name);
+        ResourceKey<Item> itemKey = ResourceKey.create(Registries.ITEM, id);
+        return new Item.Properties().setId(itemKey).stacksTo(maxStackSize);
     }
 
     private static Item reg(String name, Item item) {

@@ -1,9 +1,11 @@
 package net.samplecraft.superwars.client.hud;
 
+import net.samplecraft.superwars.client.hud.GuiDrawUtil;
+
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.DeltaTracker;
 import net.samplecraft.superwars.client.animation.AbilityAnimationState;
 
@@ -29,27 +31,27 @@ public class AbilityChargeHud {
 
     private static float flashPhase = 0f;
 
-    public static void render(GuiGraphics ctx, DeltaTracker ticker) {
+    public static void render(GuiGraphicsExtractor ctx, DeltaTracker ticker) {
         Minecraft mc = Minecraft.getInstance();
-        if (mc.player == null || mc.options.hudHidden) return;
+        if (mc.player == null) return;
 
-        float delta = ticker.getLastFrameDuration();
+        float delta = ticker.getRealtimeDeltaTicks();
         flashPhase = (flashPhase + delta * 0.12f) % (2 * (float)Math.PI);
 
-        int sw = mc.getWindow().getScaledWidth();
-        int sh = mc.getWindow().getScaledHeight();
+        int sw = mc.getWindow().getGuiScaledWidth();
+        int sh = mc.getWindow().getGuiScaledHeight();
         int cx = sw / 2;
         int cy = sh / 2;
 
         // ── Mana locked indicator (always shown when locked) ──────────────
         if (net.samplecraft.superwars.client.state.ClientState.manaLocked) {
             String lockMsg = "§c✗ MANA LOCKED";
-            int lw = mc.textRenderer.getWidth(lockMsg);
+            int lw = mc.font.width(lockMsg);
             int lx = cx - lw / 2;
             int ly = cy + 14;
             ctx.fill(lx - 3, ly - 1, lx + lw + 3, ly + 9, 0xAA200000);
-            ctx.drawText(mc.textRenderer, lockMsg, lx + 1, ly + 1, 0x44000000, false);
-            ctx.drawText(mc.textRenderer, lockMsg, lx, ly, 0xFFFF3333, false);
+            ctx.text(mc.font, lockMsg, lx + 1, ly + 1, 0x44000000, false);
+            ctx.text(mc.font, lockMsg, lx, ly, 0xFFFF3333, false);
         }
 
         // ── Charge bar (only shown while charging) ────────────────────────
@@ -60,14 +62,14 @@ public class AbilityChargeHud {
 
         // ── Ability name label ────────────────────────────────────────────
         String abilityName = formatAbilityName(AbilityAnimationState.chargingAbilityId);
-        int nameW = mc.textRenderer.getWidth(abilityName);
+        int nameW = mc.font.width(abilityName);
         int nameX = cx - nameW / 2;
         int nameY = cy + 18;
 
         ctx.fill(nameX - 4, nameY - 2, nameX + nameW + 4, nameY + 10, 0xBB000000);
-        ctx.drawBorder(nameX - 4, nameY - 2, nameW + 8, 12, 0x44336688);
-        ctx.drawText(mc.textRenderer, abilityName, nameX + 1, nameY + 1, 0x44000000, false);
-        ctx.drawText(mc.textRenderer, abilityName, nameX, nameY, 0xFFDDEEFF, false);
+        GuiDrawUtil.drawBorder(ctx, nameX - 4, nameY - 2, nameW + 8, 12, 0x44336688);
+        ctx.text(mc.font, abilityName, nameX + 1, nameY + 1, 0x44000000, false);
+        ctx.text(mc.font, abilityName, nameX, nameY, 0xFFDDEEFF, false);
 
         // ── Segmented charge bar ──────────────────────────────────────────
         int SEGS = 10;
@@ -116,12 +118,12 @@ public class AbilityChargeHud {
         // ── Percentage text ───────────────────────────────────────────────
         int pct = (int)(progress * 100);
         String pctStr = pct + "%";
-        int pw = mc.textRenderer.getWidth(pctStr);
+        int pw = mc.font.width(pctStr);
         int textColor = progress >= 1f
             ? (int)(0xFF000000 | (0xFF << 16) | ((int)(100 + 155 * Math.abs(Math.sin(flashPhase))) << 8) | 0x44)
             : getChargeColorInt(progress);
-        ctx.drawText(mc.textRenderer, pctStr, cx - pw / 2 + 1, barY + SEG_H + 3, 0x44000000, false);
-        ctx.drawText(mc.textRenderer, pctStr, cx - pw / 2, barY + SEG_H + 2, textColor, false);
+        ctx.text(mc.font, pctStr, cx - pw / 2 + 1, barY + SEG_H + 3, 0x44000000, false);
+        ctx.text(mc.font, pctStr, cx - pw / 2, barY + SEG_H + 2, textColor, false);
 
         // ── Full charge PULSE ─────────────────────────────────────────────
         if (progress >= 1f) {
@@ -131,8 +133,8 @@ public class AbilityChargeHud {
                 (pulseAlpha << 24) | 0xFF8800);
 
             String readyMsg = "§e§l▶ RELEASE! ◀";
-            int rw = mc.textRenderer.getWidth(readyMsg);
-            ctx.drawText(mc.textRenderer, readyMsg, cx - rw / 2, barY - 11, 0xFFFF8800, false);
+            int rw = mc.font.width(readyMsg);
+            ctx.text(mc.font, readyMsg, cx - rw / 2, barY - 11, 0xFFFF8800, false);
         }
     }
 

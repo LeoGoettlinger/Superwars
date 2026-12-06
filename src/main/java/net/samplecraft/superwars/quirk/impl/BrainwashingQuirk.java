@@ -40,7 +40,7 @@ public class BrainwashingQuirk extends Quirk {
         target.addEffect(new MobEffectInstance(MobEffects.SLOWNESS,dur,5,false,true));
         target.addEffect(new MobEffectInstance(MobEffects.WEAKNESS,dur,2,false,true));
         if(target instanceof ServerPlayer sp){BRAINWASHED_PLAYERS.add(sp.getUUID());sp.sendSystemMessage(net.minecraft.network.chat.Component.literal("§cYou have been brainwashed!"));
-            if(component.getActiveData("deep_bw") instanceof Boolean b&&b){sp.drop(sp.getMainHandItem(), true);}}
+            if(component.getActiveData("deep_bw") instanceof Boolean b&&b){sp.drop(sp.getMainHandItem(), true, net.minecraft.util.Prediction.SERVER_ONLY);}}
         component.setActiveData("brainwashed_entity",target.getUUID());component.setActiveData("bw_ticks",dur);
         ParticleUtil.sphere((ServerLevel)player.level(),target.position().add(0,1,0),0.8,15,ParticleUtil.dust(0.4f,0.1f,0.8f,1.5f));
     }

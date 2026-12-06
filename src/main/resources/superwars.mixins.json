@@ -6,6 +6,7 @@
     "ServerPlayerEntityMixin",
     "LivingEntityMixin",
     "PlayerEntityMixin",
+    "ResultSlotMixin",
     "FurnaceOutputMixin",
     "VillagerTradeScreenMixin"
   ],

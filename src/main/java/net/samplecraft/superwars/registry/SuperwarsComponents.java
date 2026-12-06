@@ -14,8 +14,8 @@ import net.samplecraft.superwars.component.QuirkComponent;
  * Uses Fabric's built-in AttachmentRegistry (fabric-data-attachment-api-v1),
  * which is included in Fabric API 0.119.0+ with no extra dependency needed.
  *
- * This replaces Cardinal Components API (CCA), which is not available
- * for Minecraft 26.1.2.
+ * This uses Fabric's attachment system directly and does not require
+ * Cardinal Components API (CCA).
  *
  * Attachments are automatically serialised to NBT and survive server restarts.
  * They are copied on player respawn by default.

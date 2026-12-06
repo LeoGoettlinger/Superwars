@@ -3,7 +3,8 @@ package net.samplecraft.superwars.client.screen;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.network.chat.Component;
@@ -76,28 +77,28 @@ public class StatsScreen extends Screen {
         int panelY = (this.height - PANEL_H) / 2;
 
         // Previous page
-        addDrawableChild(Button.builder(Component.literal("◀"), btn -> {
+        addRenderableWidget(Button.builder(Component.literal("◀"), btn -> {
             if (currentPage > 0) currentPage--;
-        }).dimensions(panelX + 5, panelY + PANEL_H - 22, 30, 18).build());
+        }).bounds(panelX + 5, panelY + PANEL_H - 22, 30, 18).build());
 
         // Next page
-        addDrawableChild(Button.builder(Component.literal("▶"), btn -> {
+        addRenderableWidget(Button.builder(Component.literal("▶"), btn -> {
             if (currentPage < totalPages - 1) currentPage++;
-        }).dimensions(panelX + 45, panelY + PANEL_H - 22, 30, 18).build());
+        }).bounds(panelX + 45, panelY + PANEL_H - 22, 30, 18).build());
 
         // Copy to chat (so players can share or read in chat)
-        addDrawableChild(Button.builder(Component.literal("📋 Copy"), btn -> {
+        addRenderableWidget(Button.builder(Component.literal("📋 Copy"), btn -> {
             Minecraft client = Minecraft.getInstance();
-            client.keyboard.setClipboard(rawContent.replaceAll("§.", ""));
-        }).dimensions(panelX + PANEL_W / 2 - 30, panelY + PANEL_H - 22, 60, 18).build());
+            client.keyboardHandler.setClipboard(rawContent.replaceAll("§.", ""));
+        }).bounds(panelX + PANEL_W / 2 - 30, panelY + PANEL_H - 22, 60, 18).build());
 
         // Close
-        addDrawableChild(Button.builder(Component.literal("✕ Close"), btn -> close())
-            .dimensions(panelX + PANEL_W - 70, panelY + PANEL_H - 22, 65, 18).build());
+        addRenderableWidget(Button.builder(Component.literal("✕ Close"), btn -> onClose())
+            .bounds(panelX + PANEL_W - 70, panelY + PANEL_H - 22, 65, 18).build());
     }
 
     @Override
-    public void render(GuiGraphics ctx, int mouseX, int mouseY, float delta) {
+    public void extractRenderState(GuiGraphicsExtractor ctx, int mouseX, int mouseY, float delta) {
         Minecraft client = Minecraft.getInstance();
 
         int panelX = (this.width  - PANEL_W) / 2;
@@ -119,8 +120,8 @@ public class StatsScreen extends Screen {
         // ── Header ─────────────────────────────────────────────────────────
         String header = isAdminView ? "§c⚠ ADMIN STATS" : "§6⚡ PLAYER STATS";
         String pageStr = " §8(Page " + (currentPage + 1) + "/" + totalPages + ")";
-        ctx.drawText(client.textRenderer, Component.literal(header + pageStr),
-            panelX + PANEL_W / 2 - client.textRenderer.getWidth(header + pageStr) / 2,
+        ctx.text(client.font, Component.literal(header + pageStr),
+            panelX + PANEL_W / 2 - client.font.width(header + pageStr) / 2,
             panelY + 4, 0xFFFFFFFF, true);
 
         // Divider under header
@@ -133,37 +134,23 @@ public class StatsScreen extends Screen {
 
         for (int i = startLine; i < endLine; i++) {
             String line = lines.get(i);
-            ctx.drawText(client.textRenderer, Component.literal(line),
+            ctx.text(client.font, Component.literal(line),
                 panelX + PADDING, contentY, 0xFFDDDDDD, false);
             contentY += LINE_HEIGHT;
         }
 
         // ── Page indicator ─────────────────────────────────────────────────
         String pageLabel = "Page " + (currentPage+1) + " / " + totalPages;
-        ctx.drawText(client.textRenderer, pageLabel,
-            panelX + PANEL_W / 2 - client.textRenderer.getWidth(pageLabel) / 2,
+        ctx.text(client.font, pageLabel,
+            panelX + PANEL_W / 2 - client.font.width(pageLabel) / 2,
             panelY + PANEL_H - 20, 0xFF888888, false);
 
         // Draw buttons on top
-        super.render(ctx, mouseX, mouseY, delta);
+        super.extractRenderState(ctx, mouseX, mouseY, delta);
     }
 
     @Override
-    public boolean shouldPause() { return false; }
-
-    @Override
-    public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
-        // Arrow key navigation
-        if (keyCode == 265 /* UP */ || keyCode == 75 /* K */) {
-            if (currentPage > 0) currentPage--;
-            return true;
-        }
-        if (keyCode == 264 /* DOWN */ || keyCode == 74 /* J */) {
-            if (currentPage < totalPages - 1) currentPage++;
-            return true;
-        }
-        return super.keyPressed(keyCode, scanCode, modifiers);
-    }
+    public boolean isPauseScreen() { return false; }
 
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double horizontalAmount, double verticalAmount) {
@@ -171,6 +158,22 @@ public class StatsScreen extends Screen {
         if (verticalAmount < 0 && currentPage < totalPages - 1) currentPage++;
         return true;
     }
+
+    @Override
+    public boolean keyPressed(KeyEvent event) {
+        // Arrow key navigation
+        if (event.key() == 265 /* UP */ || event.key() == 75 /* K */) {
+            if (currentPage > 0) currentPage--;
+            return true;
+        }
+        if (event.key() == 264 /* DOWN */ || event.key() == 74 /* J */) {
+            if (currentPage < totalPages - 1) currentPage++;
+            return true;
+        }
+        return super.keyPressed(event);
+    }
+
+
 
     // ── Helpers ───────────────────────────────────────────────────────────
 
@@ -185,6 +188,6 @@ public class StatsScreen extends Screen {
 
     /** Factory: create and open a StatsScreen from a server packet. */
     public static void open(String content, boolean isAdminView) {
-        Minecraft.getInstance().setScreen(new StatsScreen(content, isAdminView));
+        Minecraft.getInstance().setScreenAndShow(new StatsScreen(content, isAdminView));
     }
 }

@@ -32,7 +32,7 @@ public class CombatUtil {
     public static void knockback(LivingEntity target, Vec3 source, double strength) {
         Vec3 dir = target.position().subtract(source).normalize();
         target.setDeltaMovement(dir.scale(strength).add(0, 0.3, 0));
-        target.hurtMarked = true;
+        target.syncVelocity = true;
     }
 
     /** Apply a status effect to a LivingEntity. Duration in seconds. */
@@ -74,7 +74,7 @@ public class CombatUtil {
     public static void launchUp(LivingEntity entity, double force) {
         Vec3 v = entity.getDeltaMovement();
         entity.setDeltaMovement(v.x, force, v.z);
-        entity.hurtMarked = true;
+        entity.syncVelocity = true;
     }
 
     /** Get all LivingEntities in a sphere, excluding the source player. */

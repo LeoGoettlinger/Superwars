@@ -70,21 +70,19 @@ the item registry will be mismatched, causing a **connection refusal**.
 **Step 1:** Install Fabric Loader on your server
 ```bash
 # Download Fabric Server Launcher from https://fabricmc.net/use/server/
-java -jar fabric-installer.jar server -mcversion 1.21.4 -loader 0.16.9 -downloadMinecraft
+java -jar fabric-installer.jar server -mcversion 26.3 -loader 0.20.1 -downloadMinecraft
 ```
 
 **Step 2:** Place required mods in `server/mods/`:
 ```
 server/mods/
   superwars-3.0.0.jar          ← The Superwars mod
-  fabric-api-0.110.0+1.21.4.jar ← Fabric API (required)
-  cardinal-components-api-6.1.1.jar  ← INCLUDED inside superwars JAR (JiJ)
+  fabric-api-0.169.0+26.3.jar ← Fabric API (required)
   sqlite-jdbc-3.45.3.0.jar          ← INCLUDED inside superwars JAR (JiJ)
 ```
 
-> **Note:** Cardinal Components and SQLite are bundled inside `superwars-3.0.0.jar`
-> via Jar-in-Jar (JiJ). You do NOT need to install them separately — Fabric
-> automatically extracts them from the mod JAR.
+> **Note:** SQLite is bundled inside `superwars-3.0.0.jar` via Jar-in-Jar (JiJ).
+> Player attachments are provided by the required Fabric API dependency.
 
 **Step 3:** Start the server:
 ```bash
@@ -112,15 +110,15 @@ Edit these to configure the mod. Use `/superwars reload` to apply changes withou
 
 ### For Each Player (Client)
 
-**Step 1:** Install Fabric Loader for Minecraft 1.21.4
+**Step 1:** Install Fabric Loader for Minecraft 26.3
 - Download from https://fabricmc.net/use/installer/
-- Run the installer, select version **1.21.4**, loader **0.16.9**
+- Run the installer, select version **26.3**, loader **0.20.1**
 
 **Step 2:** Place mods in `.minecraft/mods/`:
 ```
 .minecraft/mods/
   superwars-3.0.0.jar              ← Same JAR as the server uses
-  fabric-api-0.110.0+1.21.4.jar   ← Download from Modrinth
+  fabric-api-0.169.0+26.3.jar   ← Download from Modrinth
 ```
 
 > **Important:** Use the **exact same JAR file** as the server.
@@ -162,7 +160,7 @@ is to distribute a **modpack**:
 ### CurseForge / Modrinth Modpack
 Create a `manifest.json` or `modrinth.index.json` listing:
 - `superwars-3.0.0.jar`
-- `fabric-api-0.110.0+1.21.4.jar`
+- `fabric-api-0.169.0+26.3.jar`
 
 Players install the modpack using CurseForge App, Modrinth App, or
 MultiMC/Prism Launcher. The launcher downloads all mods automatically.
@@ -172,7 +170,7 @@ Distribute a ZIP containing:
 ```
 mods/
   superwars-3.0.0.jar
-  fabric-api-0.110.0+1.21.4.jar
+  fabric-api-0.169.0+26.3.jar
 README.txt  ← explain how to install
 ```
 Players drop the mods folder into `.minecraft/`.
@@ -267,7 +265,7 @@ The mod version check is the same as for dedicated servers.
 ✅ Client install:   .minecraft/mods/superwars-3.0.0.jar
 ✅ Same version:     Both must use the exact same JAR
 ✅ Fabric API:       Required on both (download from Modrinth)
-✅ JiJ bundled:      Cardinal Components + SQLite JDBC are inside the JAR
+✅ JiJ bundled:      SQLite JDBC is inside the JAR; player attachments come from Fabric API
 ✅ No setup:         Database and configs are auto-created on first run
 ✅ Config location:  .minecraft/config/superwars/ (client) or
                      server/config/superwars/ (dedicated server)

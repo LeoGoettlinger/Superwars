@@ -1,14 +1,11 @@
 package net.samplecraft.superwars.loot;
 
 import net.fabricmc.fabric.api.loot.v3.LootTableEvents;
-import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.storage.loot.LootPool;
 import net.minecraft.world.level.storage.loot.predicates.LootItemRandomChanceCondition;
 import net.minecraft.world.level.storage.loot.entries.LootItem;
 import net.minecraft.world.level.storage.loot.functions.SetItemCountFunction;
-import net.minecraft.world.level.storage.loot.providers.number.ConstantValue;
-import net.minecraft.world.level.storage.loot.providers.number.UniformGenerator;
-import net.minecraft.resources.ResourceKey;
+import net.minecraft.world.level.storage.loot.providers.number.ints.ContextIntProviders;
 import net.minecraft.resources.Identifier;
 import net.samplecraft.superwars.SuperwarsMain;
 import net.samplecraft.superwars.item.SuperwarsItems;
@@ -77,7 +74,6 @@ public class SuperwarsLootTables {
             // Quirk Crystal → hostile mobs
             if (HOSTILE_MOB_POOLS.contains(path)) {
                 tableBuilder.pool(LootPool.lootPool()
-                    .setRolls(ConstantValue.exactly(1f))
                     .add(LootItem.lootTableItem(SuperwarsItems.QUIRK_CRYSTAL)
                         .when(LootItemRandomChanceCondition.randomChance(0.005f)))
                     .build());
@@ -86,9 +82,8 @@ public class SuperwarsLootTables {
             // Magic Point Scroll → dungeon chests
             if (DUNGEON_CHESTS.contains(path)) {
                 tableBuilder.pool(LootPool.lootPool()
-                    .setRolls(ConstantValue.exactly(1f))
                     .add(LootItem.lootTableItem(SuperwarsItems.MAGIC_POINT_SCROLL)
-                        .apply(SetItemCountFunction.setCount(UniformGenerator.between(1f, 3f)))
+                        .apply(SetItemCountFunction.setCount(ContextIntProviders.between(1, 3)))
                         .when(LootItemRandomChanceCondition.randomChance(0.25f)))
                     .build());
             }
@@ -96,12 +91,10 @@ public class SuperwarsLootTables {
             // Ability Tome → rare chests
             if (RARE_CHESTS.contains(path)) {
                 tableBuilder.pool(LootPool.lootPool()
-                    .setRolls(ConstantValue.exactly(1f))
                     .add(LootItem.lootTableItem(SuperwarsItems.ABILITY_TOME)
                         .when(LootItemRandomChanceCondition.randomChance(0.15f)))
                     .build());
                 tableBuilder.pool(LootPool.lootPool()
-                    .setRolls(ConstantValue.exactly(1f))
                     .add(LootItem.lootTableItem(SuperwarsItems.QUIRK_CRYSTAL)
                         .when(LootItemRandomChanceCondition.randomChance(0.2f)))
                     .build());
@@ -110,9 +103,8 @@ public class SuperwarsLootTables {
             // Training Token → village chests
             if (VILLAGE_CHESTS.contains(path)) {
                 tableBuilder.pool(LootPool.lootPool()
-                    .setRolls(ConstantValue.exactly(1f))
                     .add(LootItem.lootTableItem(SuperwarsItems.TRAINING_TOKEN)
-                        .apply(SetItemCountFunction.setCount(UniformGenerator.between(1f, 2f)))
+                        .apply(SetItemCountFunction.setCount(ContextIntProviders.between(1, 2)))
                         .when(LootItemRandomChanceCondition.randomChance(0.15f)))
                     .build());
             }
@@ -120,9 +112,8 @@ public class SuperwarsLootTables {
             // Mana Potion → bastion chests
             if (BASTION_CHESTS.contains(path)) {
                 tableBuilder.pool(LootPool.lootPool()
-                    .setRolls(ConstantValue.exactly(1f))
                     .add(LootItem.lootTableItem(SuperwarsItems.MANA_POTION)
-                        .apply(SetItemCountFunction.setCount(UniformGenerator.between(1f, 3f)))
+                        .apply(SetItemCountFunction.setCount(ContextIntProviders.between(1, 3)))
                         .when(LootItemRandomChanceCondition.randomChance(0.3f)))
                     .build());
             }

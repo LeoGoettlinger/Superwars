@@ -50,9 +50,11 @@ public class DomainBossBar {
         // Remove any existing domain bar for this caster
         remove(caster.getUUID());
 
-        CustomBossEvent bar = ((net.minecraft.server.level.ServerLevel)caster.level()).getServer()
-            .getCustomBossEvents().create(Identifier.fromNamespaceAndPath(SuperwarsMain.MOD_ID, caster.getUUID().toString()),
-                Component.literal("§" + (isVoid ? "b" : "c") + "✦ " + domainName + " ✦"));
+        net.minecraft.server.level.ServerLevel world = (net.minecraft.server.level.ServerLevel) caster.level();
+        CustomBossEvent bar = world.getServer().getCustomBossEvents().create(
+            world.getRandom(),
+            Identifier.fromNamespaceAndPath(SuperwarsMain.MOD_ID, caster.getUUID().toString()),
+            Component.literal("§" + (isVoid ? "b" : "c") + "✦ " + domainName + " ✦"));
         bar.setColor(isVoid ? BossEvent.BossBarColor.BLUE : BossEvent.BossBarColor.RED);
         bar.setOverlay(BossEvent.BossBarOverlay.NOTCHED_10);
         bar.setVisible(true);

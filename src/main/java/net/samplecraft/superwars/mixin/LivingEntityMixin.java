@@ -1,10 +1,12 @@
 package net.samplecraft.superwars.mixin;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
 
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.samplecraft.superwars.component.ManaComponent;
 import net.samplecraft.superwars.component.QuirkComponent;
@@ -33,11 +35,11 @@ public abstract class LivingEntityMixin {
             net.samplecraft.superwars.stats.PlayerStatsManager.onMobKill(attacker.getUUID());
 
             // Boss-specific quest credit
-            if (self.getType() == net.minecraft.world.entity.EntityType.ELDER_GUARDIAN) {
+            if (self.getType() == BuiltInRegistries.ENTITY_TYPE.get(Identifier.fromNamespaceAndPath("minecraft", "elder_guardian")).orElseThrow().value()) {
                 QuestManager.progressQuest(attacker, Quest.Type.KILL_ELDER_GUARDIAN, 1);
                 net.samplecraft.superwars.stats.PlayerStatsManager.onBossKill(attacker.getUUID());
             }
-            if (self.getType() == net.minecraft.world.entity.EntityType.WARDEN) {
+            if (self.getType() == BuiltInRegistries.ENTITY_TYPE.get(Identifier.fromNamespaceAndPath("minecraft", "warden")).orElseThrow().value()) {
                 QuestManager.progressQuest(attacker, Quest.Type.DEFEAT_WARDEN, 1);
                 net.samplecraft.superwars.stats.PlayerStatsManager.onBossKill(attacker.getUUID());
             }
@@ -46,7 +48,7 @@ public abstract class LivingEntityMixin {
 
     /** Fall damage reduction for Quirks with acrobatic passives. */
     @Inject(method = "causeFallDamage", at = @At("HEAD"), cancellable = true)
-    private void onFallDamage(float fallDistance, float damageMultiplier,
+    private void onFallDamage(double fallDistance, float damageMultiplier,
                                DamageSource source, CallbackInfoReturnable<Boolean> cir) {
         LivingEntity self = (LivingEntity)(Object)this;
         if (!(self instanceof ServerPlayer player)) return;
@@ -57,7 +59,7 @@ public abstract class LivingEntityMixin {
 
         // Zero Gravity — 30% fall damage reduction
         if ("zero_gravity".equals(id) && fallDistance < 20f) {
-            float reduced = fallDistance * 0.7f;
+            double reduced = fallDistance * 0.7;
             if (reduced < 3f) { cir.setReturnValue(false); return; }
         }
         // Frog, Pop Off — no fall damage from any height (wall-cling folk)
@@ -76,8 +78,8 @@ public abstract class LivingEntityMixin {
      *
      * Also applies Mana Shield absorption reduction if MANA_SHIELD is active.
      */
-    @Inject(method = "hurt", at = @At("TAIL"))
-    private void onDamageTail(DamageSource source, float amount, CallbackInfoReturnable<Boolean> cir) {
+    @Inject(method = "hurtServer", at = @At("TAIL"))
+    private void onDamageTail(ServerLevel level, DamageSource source, float amount, CallbackInfoReturnable<Boolean> cir) {
         LivingEntity self = (LivingEntity)(Object)this;
         if (!(self instanceof ServerPlayer player)) return;
         if (!cir.getReturnValue()) return; // damage didn't apply

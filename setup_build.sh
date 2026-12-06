@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ==========================================================================
 #   SUPERWARS V3  --  Build Script  (macOS / Linux / WSL)
-#   Minecraft 26.1.2  |  Fabric Loader 0.19.2  |  Java 25
+#   Minecraft 26.3  |  Fabric Loader 0.20.1  |  Java 25
 # ==========================================================================
 
 R=$'\033[0m'; BOLD=$'\033[1m'; DIM=$'\033[2m'
@@ -14,7 +14,7 @@ printf '%s  +------------------------------------------------------+\n%s' "$YELL
 printf '%s  |                                                      |%s\n' "$YELLOW$BOLD" "$R"
 printf '%s  |    ** SUPERWARS V3  --  Fabric Mod Builder **        |%s\n' "$YELLOW$BOLD" "$R"
 printf '%s  |                                                      |%s\n' "$YELLOW$BOLD" "$R"
-printf '%s  |    Minecraft 26.1.2  |  Fabric 0.19.2  |  Java 25   |%s\n' "$YELLOW$BOLD" "$R"
+printf '%s  |    Minecraft 26.3  |  Fabric Loader 0.20.1  |  Java 25   |%s\n' "$YELLOW$BOLD" "$R"
 printf '%s  |                                                      |%s\n' "$YELLOW$BOLD" "$R"
 printf '%s  +------------------------------------------------------+\n%s' "$YELLOW$BOLD" "$R"
 printf '\n'
@@ -80,7 +80,7 @@ fi
 
 if [ -z "$JAVA25_HOME" ]; then
     printf '\n%s  ERROR: Java 25 not found!%s\n' "$RED$BOLD" "$R"
-    printf '%s         Java 25 is required for Minecraft 26.1.2%s\n' "$WHITE" "$R"
+    printf '%s         Java 25 is required for Minecraft 26.3%s\n' "$WHITE" "$R"
     printf '\n'
     printf '%s         Download from: https://adoptium.net%s\n' "$CYAN" "$R"
     printf '%s         Choose:  OpenJDK 25 (Temurin)%s\n' "$CYAN" "$R"
@@ -161,7 +161,7 @@ if [ "$BUILD_EXIT" -eq 0 ]; then
     printf '%s  Next steps:%s\n' "$WHITE$BOLD" "$R"
     printf '%s    1. Copy  %s  into .minecraft/mods/%s\n' "$CYAN" "$JAR_NAME" "$R"
     printf '%s    2. Also copy fabric-api-*.jar if not already there%s\n' "$CYAN" "$R"
-    printf '%s    3. Launch Minecraft with the Fabric 0.19.2 profile%s\n' "$CYAN" "$R"
+    printf '%s    3. Launch Minecraft with the Fabric Loader 0.20.1 profile%s\n' "$CYAN" "$R"
     printf '\n'
     printf '%s  ** Ready to play! **%s\n' "$YELLOW" "$R"
     printf '\n'

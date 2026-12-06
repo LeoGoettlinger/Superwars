@@ -2,13 +2,14 @@ package net.samplecraft.superwars.client.particle;
 
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
-import net.minecraft.client.particle.ParticleRenderType;
 import net.minecraft.client.particle.SpriteSet;
-import net.minecraft.client.particle.TextureSheetParticle;
+import net.minecraft.client.particle.SingleQuadParticle;
 import net.minecraft.client.particle.ParticleProvider;
+import net.minecraft.client.particle.SingleQuadParticle.Layer;
 import net.minecraft.client.particle.Particle;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.particles.SimpleParticleType;
+import net.minecraft.util.RandomSource;
 
 /**
  * QuirkSparkParticle — a fast, bright spark with a coloured fade tail.
@@ -25,47 +26,45 @@ import net.minecraft.core.particles.SimpleParticleType;
  * Factory registered as: superwars:quirk_spark
  */
 @Environment(EnvType.CLIENT)
-public class QuirkSparkParticle extends TextureSheetParticle {
+public class QuirkSparkParticle extends SingleQuadParticle {
 
     private final float initialScale;
 
     protected QuirkSparkParticle(ClientLevel world, double x, double y, double z,
                                   double vx, double vy, double vz,
-                                  SpriteSet sprites) {
-        super(world, x, y, z, vx, vy, vz);
-        this.setSpriteForAge(sprites);
+                                  SpriteSet sprites, RandomSource random) {
+        super(world, x, y, z, sprites.get(random));
 
         // Colour from velocity channels (re-used as RGB hint 0-1)
-        this.red   = (float) Math.max(0.1, Math.abs(vx));
-        this.green = (float) Math.max(0.1, Math.abs(vy));
-        this.blue  = (float) Math.max(0.1, Math.abs(vz));
+        this.rCol = (float) Math.max(0.1, Math.abs(vx));
+        this.gCol = (float) Math.max(0.1, Math.abs(vy));
+        this.bCol = (float) Math.max(0.1, Math.abs(vz));
         this.alpha = 1.0f;
 
-        this.maxAge      = 8 + world.random.nextInt(8);
-        this.scale       = 0.05f + world.random.nextFloat() * 0.08f;
-        this.initialScale = this.scale;
+        this.lifetime = 8 + random.nextInt(8);
+        this.quadSize = 0.05f + random.nextFloat() * 0.08f;
+        this.initialScale = this.quadSize;
 
-        this.gravityStrength = -0.02f; // floats upward
-        this.collidesWithWorld = false;
+        this.gravity = -0.02f; // floats upward
+        this.hasPhysics = false;
 
-        this.velocityX = (world.random.nextDouble() - 0.5) * 0.04;
-        this.velocityY = world.random.nextDouble() * 0.06 + 0.01;
-        this.velocityZ = (world.random.nextDouble() - 0.5) * 0.04;
+        this.xd = (random.nextDouble() - 0.5) * 0.04;
+        this.yd = random.nextDouble() * 0.06 + 0.01;
+        this.zd = (random.nextDouble() - 0.5) * 0.04;
+    }
+
+    @Override
+    protected Layer getLayer() {
+        return Layer.TRANSLUCENT;
     }
 
     @Override
     public void tick() {
         super.tick();
         // Fade alpha and shrink scale over lifetime
-        float ageFraction = (float) this.tickCount / this.maxAge;
+        float ageFraction = (float) this.age / this.lifetime;
         this.alpha = Math.max(0f, 1f - ageFraction * ageFraction);
-        this.scale = this.initialScale * (1f - ageFraction * 0.5f);
-        this.setSpriteForAge(null);
-    }
-
-    @Override
-    public ParticleRenderType getType() {
-        return ParticleRenderType.PARTICLE_SHEET_TRANSLUCENT;
+        this.quadSize = this.initialScale * (1f - ageFraction * 0.5f);
     }
 
     /** Factory registered in SuperwarsParticles. */
@@ -78,10 +77,10 @@ public class QuirkSparkParticle extends TextureSheetParticle {
         }
 
         @Override
-        public Particle create(SimpleParticleType type, ClientLevel world,
+        public Particle createParticle(SimpleParticleType type, ClientLevel world,
                                double x, double y, double z,
-                               double vx, double vy, double vz) {
-            return new QuirkSparkParticle(world, x, y, z, vx, vy, vz, sprites);
+                               double vx, double vy, double vz, RandomSource random) {
+            return new QuirkSparkParticle(world, x, y, z, vx, vy, vz, sprites, random);
         }
     }
 }
