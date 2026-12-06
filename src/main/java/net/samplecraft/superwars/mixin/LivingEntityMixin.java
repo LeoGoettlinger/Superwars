@@ -48,7 +48,7 @@ public abstract class LivingEntityMixin {
 
     /** Fall damage reduction for Quirks with acrobatic passives. */
     @Inject(method = "causeFallDamage", at = @At("HEAD"), cancellable = true)
-    private void onFallDamage(float fallDistance, float damageMultiplier,
+    private void onFallDamage(double fallDistance, float damageMultiplier,
                                DamageSource source, CallbackInfoReturnable<Boolean> cir) {
         LivingEntity self = (LivingEntity)(Object)this;
         if (!(self instanceof ServerPlayer player)) return;
@@ -59,7 +59,7 @@ public abstract class LivingEntityMixin {
 
         // Zero Gravity — 30% fall damage reduction
         if ("zero_gravity".equals(id) && fallDistance < 20f) {
-            float reduced = fallDistance * 0.7f;
+            double reduced = fallDistance * 0.7;
             if (reduced < 3f) { cir.setReturnValue(false); return; }
         }
         // Frog, Pop Off — no fall damage from any height (wall-cling folk)

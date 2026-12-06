@@ -55,7 +55,16 @@ jobs:
           from pathlib import Path
           log = Path("server-smoke.log")
           lines = log.read_text(errors="replace").splitlines() if log.exists() else ["Server smoke test did not create a log."]
-          message = "\\n".join(lines[-80:]).replace("%", "%25").replace("\\r", "%0D").replace("\\n", "%0A")
+          markers = ("[main/ERROR]", "InvalidInjectionException", "Critical injection failure", "Error loading class", "FAILED during APPLY")
+          indices = [i for i, line in enumerate(lines) if any(marker in line for marker in markers)]
+          if indices:
+              selected = []
+              for i in indices:
+                  selected.extend(lines[max(0, i - 1):min(len(lines), i + 6)])
+              lines = list(dict.fromkeys(selected))
+          else:
+              lines = lines[-80:]
+          message = "\\n".join(lines).replace("%", "%25").replace("\\r", "%0D").replace("\\n", "%0A")
           print(f"::error title=Dedicated server smoke failure::{message}")
           PY
 
