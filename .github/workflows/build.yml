@@ -32,6 +32,14 @@ jobs:
           set -o pipefail
           ./gradlew --no-daemon clean build --stacktrace 2>&1 | tee gradle-build.log
 
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: superwars-${{ github.sha }}
+          path: build/libs/*.jar
+          if-no-files-found: error
+          retention-days: 14
+
       - name: Publish build failure details
         if: failure() && steps.gradle-build.outcome == 'failure'
         run: |
