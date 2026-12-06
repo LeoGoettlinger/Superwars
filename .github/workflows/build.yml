@@ -32,23 +32,6 @@ jobs:
           set -o pipefail
           ./gradlew --no-daemon clean build --stacktrace 2>&1 | tee gradle-build.log
 
-      - name: Inspect 26.3 furnace methods
-        run: |
-          python3 - <<'PY'
-          from pathlib import Path
-          import re
-          import subprocess
-          root = Path(".gradle/loom-cache/minecraftMaven")
-          jars = list(root.rglob("*.jar")) if root.exists() else []
-          classpath = ":".join(str(jar) for jar in jars)
-          target = "net.minecraft.world.level.block.entity.AbstractFurnaceBlockEntity"
-          result = subprocess.run(["javap", "-private", "-classpath", classpath, target], text=True, capture_output=True)
-          raw = result.stdout or result.stderr
-          selected = [line.strip() for line in raw.splitlines() if "(" in line and re.search(r"craft|recipe|smelt|burn|output|cook", line, re.I)]
-          message = "\\n".join(selected).replace("%", "%25").replace("\\r", "%0D").replace("\\n", "%0A")
-          print(f"::notice title=MC 26.3 furnace method probe::{message}")
-          PY
-
       - name: Smoke test dedicated server startup
         id: server-smoke
         run: |
