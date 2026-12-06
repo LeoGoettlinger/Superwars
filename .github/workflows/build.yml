@@ -68,6 +68,40 @@ jobs:
           print(f"::error title=Dedicated server smoke failure::{message}")
           PY
 
+      - name: Smoke test client startup
+        id: client-smoke
+        run: |
+          set +e
+          timeout 90s xvfb-run -a env LIBGL_ALWAYS_SOFTWARE=1 ./gradlew --no-daemon runClient --console=plain > client-smoke.log 2>&1
+          status=$?
+          set -e
+          if grep -q 'Reloading ResourceManager' client-smoke.log; then
+            echo "Client reached resource loading (timeout status: $status)."
+          else
+            cat client-smoke.log
+            exit 1
+          fi
+
+      - name: Report client smoke failure
+        if: always() && steps.client-smoke.outcome == 'failure'
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          log = Path("client-smoke.log")
+          lines = log.read_text(errors="replace").splitlines() if log.exists() else ["Client smoke test did not create a log."]
+          markers = ("[main/ERROR]", "[Render thread/ERROR]", "InvalidInjectionException", "Critical injection failure", "Error loading class", "FAILED during APPLY", "Caused by:", "Exception:")
+          indices = [i for i, line in enumerate(lines) if any(marker in line for marker in markers)]
+          if indices:
+              selected = []
+              for i in indices:
+                  selected.extend(lines[max(0, i - 1):min(len(lines), i + 6)])
+              lines = list(dict.fromkeys(selected))
+          else:
+              lines = lines[-80:]
+          message = "\\n".join(lines).replace("%", "%25").replace("\\r", "%0D").replace("\\n", "%0A")
+          print(f"::error title=Client smoke failure::{message}")
+          PY
+
       - name: Upload build artifacts
         uses: actions/upload-artifact@v4
         with:
