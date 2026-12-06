@@ -33,6 +33,7 @@ jobs:
           ./gradlew --no-daemon clean build --stacktrace 2>&1 | tee gradle-build.log
 
       - name: Smoke test dedicated server startup
+        id: server-smoke
         run: |
           mkdir -p run
           printf 'eula=true\n' > run/eula.txt
@@ -46,6 +47,17 @@ jobs:
             cat server-smoke.log
             exit 1
           fi
+
+      - name: Report server smoke failure
+        if: always() && steps.server-smoke.outcome == 'failure'
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          log = Path("server-smoke.log")
+          lines = log.read_text(errors="replace").splitlines() if log.exists() else ["Server smoke test did not create a log."]
+          message = "\\n".join(lines[-80:]).replace("%", "%25").replace("\\r", "%0D").replace("\\n", "%0A")
+          print(f"::error title=Dedicated server smoke failure::{message}")
+          PY
 
       - name: Upload build artifacts
         uses: actions/upload-artifact@v4
