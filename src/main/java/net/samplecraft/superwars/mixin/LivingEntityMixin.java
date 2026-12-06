@@ -6,6 +6,7 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.samplecraft.superwars.component.ManaComponent;
 import net.samplecraft.superwars.component.QuirkComponent;
@@ -77,8 +78,8 @@ public abstract class LivingEntityMixin {
      *
      * Also applies Mana Shield absorption reduction if MANA_SHIELD is active.
      */
-    @Inject(method = "hurt", at = @At("TAIL"))
-    private void onDamageTail(DamageSource source, float amount, CallbackInfoReturnable<Boolean> cir) {
+    @Inject(method = "hurtServer", at = @At("TAIL"))
+    private void onDamageTail(ServerLevel level, DamageSource source, float amount, CallbackInfoReturnable<Boolean> cir) {
         LivingEntity self = (LivingEntity)(Object)this;
         if (!(self instanceof ServerPlayer player)) return;
         if (!cir.getReturnValue()) return; // damage didn't apply
