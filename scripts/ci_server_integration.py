@@ -142,14 +142,13 @@ def main() -> int:
                 raise AssertionError(f"Database command did not report a ready SQLite backend: {db_status!r}")
 
             # Exercise entity registration, Mob attributes, construction, and world insertion.
-            summon = rcon.command("summon superwars:training_dummy 0 100 0")
-            if "Summoned" not in summon:
-                raise AssertionError(f"Training dummy summon failed: {summon!r}")
-            entity_data = rcon.command(
-                "data get entity @e[type=superwars:training_dummy,limit=1] UUID"
+            # Execute the UUID query in the summon command itself so an empty CI server cannot
+            # despawn an unobserved mob between separate RCON ticks.
+            spawn_probe = rcon.command(
+                "execute summon superwars:training_dummy 0 100 0 run data get entity @s UUID"
             )
-            if "UUID" not in entity_data:
-                raise AssertionError(f"Training dummy was not queryable after summon: {entity_data!r}")
+            if "UUID:" not in spawn_probe:
+                raise AssertionError(f"Training dummy summon/query failed: {spawn_probe!r}")
             rcon.command("kill @e[type=superwars:training_dummy]")
 
             # Stop cleanly so persistence callbacks and database shutdown are covered.
