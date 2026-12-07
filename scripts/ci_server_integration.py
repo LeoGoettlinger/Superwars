@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
-"""Run a short live-server integration check against the packaged mod sources."""
+"""Run live dedicated-server integration checks through Minecraft RCON."""
 from __future__ import annotations
 
+import secrets
+import socket
+import struct
 import subprocess
 import sys
 import time
@@ -10,9 +13,52 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 RUN_DIR = ROOT / "run"
 LOG_PATH = ROOT / "server-integration.log"
+RCON_PORT = 25575
 STARTUP_TIMEOUT = 180
-COMMAND_TIMEOUT = 30
+RCON_TIMEOUT = 45
 STOP_TIMEOUT = 45
+
+
+class Rcon:
+    def __init__(self, password: str):
+        self.socket = socket.create_connection(("127.0.0.1", RCON_PORT), timeout=2)
+        self.socket.settimeout(5)
+        self.next_id = 1
+        response_id, _, _ = self._request(3, password)
+        if response_id == -1:
+            raise RuntimeError("Minecraft rejected the CI RCON password")
+
+    def _read_exactly(self, count: int) -> bytes:
+        chunks = bytearray()
+        while len(chunks) < count:
+            chunk = self.socket.recv(count - len(chunks))
+            if not chunk:
+                raise ConnectionError("Minecraft closed the RCON connection")
+            chunks.extend(chunk)
+        return bytes(chunks)
+
+    def _request(self, packet_type: int, payload: str) -> tuple[int, int, str]:
+        request_id = self.next_id
+        self.next_id += 1
+        body = struct.pack("<ii", request_id, packet_type) + payload.encode("utf-8") + b"\0\0"
+        self.socket.sendall(struct.pack("<i", len(body)) + body)
+        length = struct.unpack("<i", self._read_exactly(4))[0]
+        packet = self._read_exactly(length)
+        response_id, response_type = struct.unpack("<ii", packet[:8])
+        return response_id, response_type, packet[8:-2].decode("utf-8", errors="replace")
+
+    def command(self, command: str) -> str:
+        response_id, _, response = self._request(2, command)
+        if response_id != self.next_id - 1:
+            raise RuntimeError(f"Unexpected RCON response ID for command: {command}")
+        print(f"RCON `{command}` -> {response}", flush=True)
+        return response
+
+    def close(self) -> None:
+        try:
+            self.socket.close()
+        except OSError:
+            pass
 
 
 def log_text() -> str:
@@ -22,11 +68,10 @@ def log_text() -> str:
         return ""
 
 
-def wait_for(proc: subprocess.Popen[str], marker: str, timeout: int) -> None:
+def wait_for_log(proc: subprocess.Popen[bytes], marker: str, timeout: int) -> None:
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
-        text = log_text()
-        if marker in text:
+        if marker in log_text():
             print(f"PASS: observed server marker: {marker}", flush=True)
             return
         if proc.poll() is not None:
@@ -35,57 +80,91 @@ def wait_for(proc: subprocess.Popen[str], marker: str, timeout: int) -> None:
     raise TimeoutError(f"Timed out waiting for server marker: {marker}")
 
 
-def send_command(proc: subprocess.Popen[str], command: str) -> None:
-    if proc.stdin is None or proc.poll() is not None:
-        raise RuntimeError("Server console is no longer available")
-    print(f"Running server command: {command}", flush=True)
-    proc.stdin.write(command + "\n")
-    proc.stdin.flush()
+def connect_rcon(proc: subprocess.Popen[bytes], password: str) -> Rcon:
+    deadline = time.monotonic() + RCON_TIMEOUT
+    last_error: Exception | None = None
+    while time.monotonic() < deadline:
+        if proc.poll() is not None:
+            raise RuntimeError(f"Server exited with {proc.returncode} before RCON became available")
+        try:
+            return Rcon(password)
+        except (OSError, ConnectionError, RuntimeError) as exc:
+            last_error = exc
+            time.sleep(0.5)
+    raise TimeoutError(f"RCON did not become available: {last_error}")
+
+
+def write_test_server_files(password: str) -> None:
+    RUN_DIR.mkdir(exist_ok=True)
+    (RUN_DIR / "eula.txt").write_text("eula=true\n", encoding="utf-8")
+    (RUN_DIR / "server.properties").write_text(
+        "motd=Superwars CI integration test\n"
+        "online-mode=false\n"
+        "server-port=25565\n"
+        "server-ip=\n"
+        "enable-rcon=true\n"
+        f"rcon.password={password}\n"
+        f"rcon.port={RCON_PORT}\n"
+        "sync-chunk-writes=true\n"
+        "spawn-protection=0\n",
+        encoding="utf-8",
+    )
 
 
 def main() -> int:
-    RUN_DIR.mkdir(exist_ok=True)
-    (RUN_DIR / "eula.txt").write_text("eula=true\n", encoding="utf-8")
+    password = secrets.token_urlsafe(24)
+    write_test_server_files(password)
     LOG_PATH.unlink(missing_ok=True)
 
-    process: subprocess.Popen[str] | None = None
+    process: subprocess.Popen[bytes] | None = None
+    rcon: Rcon | None = None
     try:
-        with LOG_PATH.open("w", encoding="utf-8") as log:
+        with LOG_PATH.open("wb") as log:
             process = subprocess.Popen(
                 ["./gradlew", "--no-daemon", "runServer", "--console=plain"],
                 cwd=ROOT,
-                stdin=subprocess.PIPE,
+                stdin=subprocess.DEVNULL,
                 stdout=log,
                 stderr=subprocess.STDOUT,
-                text=True,
-                bufsize=1,
             )
-            wait_for(process, "Done (", STARTUP_TIMEOUT)
-            wait_for(process, "Registered 52 Quirks.", COMMAND_TIMEOUT)
-            wait_for(process, "[DB] SQLite database ready.", COMMAND_TIMEOUT)
-            wait_for(process, "SUPERWARS V3 READY", COMMAND_TIMEOUT)
+            wait_for_log(process, "Done (", STARTUP_TIMEOUT)
+            wait_for_log(process, "Registered 52 Quirks.", 30)
+            wait_for_log(process, "[DB] SQLite database ready.", 30)
+            wait_for_log(process, "SUPERWARS V3 READY", 30)
+            rcon = connect_rcon(process, password)
 
-            # Exercise the actual Brigadier command tree and a harmless state query.
-            send_command(process, "superwars event status")
-            wait_for(process, "No event is currently active.", COMMAND_TIMEOUT)
+            # Exercise initialized mod command handlers and the SQLite status path.
+            event_status = rcon.command("superwars event status")
+            if "No event is currently active" not in event_status:
+                raise AssertionError(f"Unexpected event status output: {event_status!r}")
+            db_status = rcon.command("superwars db")
+            if "Database Status" not in db_status or "Ready:" not in db_status or "SQLite" not in db_status:
+                raise AssertionError(f"Database command did not report a ready SQLite backend: {db_status!r}")
 
-            # Exercise entity registry, Mob attributes, construction, ticking and removal.
-            send_command(process, "summon superwars:training_dummy 0 100 0")
-            send_command(
-                process,
-                "execute if entity @e[type=superwars:training_dummy] "
-                "run say SUPERWARS_CI_TRAINING_DUMMY_SPAWN_OK",
+            # Exercise entity registration, Mob attributes, construction, and world insertion.
+            summon = rcon.command("summon superwars:training_dummy 0 100 0")
+            if "Summoned" not in summon:
+                raise AssertionError(f"Training dummy summon failed: {summon!r}")
+            entity_data = rcon.command(
+                "data get entity @e[type=superwars:training_dummy,limit=1] UUID"
             )
-            wait_for(process, "SUPERWARS_CI_TRAINING_DUMMY_SPAWN_OK", COMMAND_TIMEOUT)
-            send_command(process, "kill @e[type=superwars:training_dummy]")
+            if "UUID" not in entity_data:
+                raise AssertionError(f"Training dummy was not queryable after summon: {entity_data!r}")
+            rcon.command("kill @e[type=superwars:training_dummy]")
 
-            # Verify normal shutdown invokes persistence and closes SQLite cleanly.
-            send_command(process, "stop")
+            # Stop cleanly so persistence callbacks and database shutdown are covered.
+            try:
+                rcon.command("stop")
+            except (ConnectionError, OSError):
+                # The server can close RCON immediately after accepting stop.
+                pass
+            rcon.close()
+            rcon = None
             process.wait(timeout=STOP_TIMEOUT)
             if process.returncode != 0:
                 raise RuntimeError(f"Gradle/server exited with status {process.returncode}")
-            wait_for(process, "All data saved and state cleared.", COMMAND_TIMEOUT)
-            wait_for(process, "SQLite closed cleanly.", COMMAND_TIMEOUT)
+            wait_for_log(process, "All data saved and state cleared.", 30)
+            wait_for_log(process, "SQLite closed cleanly.", 30)
 
         final_log = log_text()
         forbidden = (
@@ -97,7 +176,10 @@ def main() -> int:
         found = [marker for marker in forbidden if marker in final_log]
         if found:
             raise RuntimeError("Fatal startup/runtime errors in server log: " + ", ".join(found))
-        print("PASS: server startup, DB, Quirk registry, command, training dummy spawn/removal, and clean shutdown")
+        print(
+            "PASS: server startup, 52-Quirk registry, SQLite, mod commands, "
+            "training-dummy spawn/query/removal, and clean persistence shutdown"
+        )
         return 0
     except Exception as exc:
         detail = f"FAIL: {type(exc).__name__}: {exc}"
@@ -109,16 +191,17 @@ def main() -> int:
         print(f"::error title=Server integration log tail::{escaped_tail}", file=sys.stderr, flush=True)
         print("--- server-integration.log (tail) ---", file=sys.stderr)
         print("\n".join(log_text().splitlines()[-160:]), file=sys.stderr)
+        return 1
+    finally:
+        if rcon is not None:
+            rcon.close()
         if process is not None and process.poll() is None:
+            process.terminate()
             try:
-                if process.stdin is not None:
-                    process.stdin.write("stop\n")
-                    process.stdin.flush()
                 process.wait(timeout=10)
-            except Exception:
+            except subprocess.TimeoutExpired:
                 process.kill()
                 process.wait()
-        return 1
 
 
 if __name__ == "__main__":
