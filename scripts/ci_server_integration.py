@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import secrets
 import socket
+import sqlite3
 import struct
 import subprocess
 import sys
@@ -159,7 +160,24 @@ def main() -> int:
             if process.returncode != 0:
                 raise RuntimeError(f"Gradle/server exited with status {process.returncode}")
             wait_for_log(process, "All data saved and state cleared.", 30)
-            wait_for_log(process, "SQLite closed cleanly.", 30)
+
+        # Inspect the on-disk database after shutdown, not merely its startup log line.
+        db_path = RUN_DIR / "world" / "data" / "superwars.db"
+        if not db_path.is_file():
+            raise AssertionError(f"SQLite database file was not created: {db_path}")
+        with sqlite3.connect(db_path) as connection:
+            integrity = connection.execute("PRAGMA integrity_check").fetchone()
+            if integrity != ("ok",):
+                raise AssertionError(f"SQLite integrity check failed: {integrity!r}")
+            tables = {row[0] for row in connection.execute(
+                "SELECT name FROM sqlite_master WHERE type='table'")}
+        expected_tables = {
+            "player_stats", "mp_transactions", "duel_history", "quest_log",
+            "ability_usage", "server_event_log",
+        }
+        missing_tables = expected_tables - tables
+        if missing_tables:
+            raise AssertionError(f"SQLite schema is missing tables: {sorted(missing_tables)}")
 
         final_log = log_text()
         forbidden = (
