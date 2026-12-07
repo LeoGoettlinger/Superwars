@@ -152,10 +152,11 @@ def main() -> int:
                 raise AssertionError(f"Config reload command failed: {reload_status!r}")
 
             # Exercise entity registration, Mob attributes, construction, and world insertion.
-            spawn_probe = rcon.command("summon superwars:training_dummy 0 100 0")
-            if "Summoned" not in spawn_probe:
-                raise AssertionError(f"Training dummy summon failed: {spawn_probe!r}")
-            rcon.command("kill @e[type=superwars:training_dummy]")
+            for entity_id in ("training_dummy", "shadow_clone", "cannon"):
+                spawn_probe = rcon.command(f"summon superwars:{entity_id} 0 100 0")
+                if "Summoned" not in spawn_probe:
+                    raise AssertionError(f"Summoning superwars:{entity_id} failed: {spawn_probe!r}")
+                rcon.command(f"kill @e[type=superwars:{entity_id}]")
 
             # Stop cleanly so persistence callbacks and database shutdown are covered.
             try:
