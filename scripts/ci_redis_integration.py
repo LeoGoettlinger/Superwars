@@ -149,8 +149,11 @@ def main() -> int:
         return 0
     except Exception as exc:
         detail = f"FAIL: {type(exc).__name__}: {exc}"
-        tail = "\n".join(log_text().splitlines()[-120:])
-        report = f"{detail}\n--- redis-integration.log (tail) ---\n{tail}"
+        lines = log_text().splitlines()
+        markers = ("[DB]", "[Redis]", "Exception", "ERROR", "Caused by:", "MySQL", "GenericObjectPoolConfig", "SUPERWARS V3 READY")
+        relevant = [line for line in lines if any(marker in line for marker in markers)]
+        excerpt = relevant[-35:] if relevant else lines[-25:]
+        report = f"{detail}\n--- relevant Minecraft log ---\n" + "\n".join(excerpt)
         print(report, file=sys.stderr, flush=True)
         escaped = report.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
         print(f"::error title=Redis-enabled integration failure::{escaped}", file=sys.stderr, flush=True)
