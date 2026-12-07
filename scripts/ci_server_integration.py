@@ -1,0 +1,245 @@
+#!/usr/bin/env python3
+"""Run live dedicated-server integration checks through Minecraft RCON."""
+from __future__ import annotations
+
+import os
+import secrets
+import socket
+import sqlite3
+import struct
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+RUN_DIR = ROOT / "run"
+LOG_PATH = ROOT / "server-integration.log"
+RCON_PORT = 25575
+STARTUP_TIMEOUT = 180
+RCON_TIMEOUT = 45
+STOP_TIMEOUT = 45
+
+
+class Rcon:
+    def __init__(self, password: str):
+        self.socket = socket.create_connection(("127.0.0.1", RCON_PORT), timeout=2)
+        self.socket.settimeout(5)
+        self.next_id = 1
+        response_id, _, _ = self._request(3, password)
+        if response_id == -1:
+            raise RuntimeError("Minecraft rejected the CI RCON password")
+
+    def _read_exactly(self, count: int) -> bytes:
+        chunks = bytearray()
+        while len(chunks) < count:
+            chunk = self.socket.recv(count - len(chunks))
+            if not chunk:
+                raise ConnectionError("Minecraft closed the RCON connection")
+            chunks.extend(chunk)
+        return bytes(chunks)
+
+    def _request(self, packet_type: int, payload: str) -> tuple[int, int, str]:
+        request_id = self.next_id
+        self.next_id += 1
+        body = struct.pack("<ii", request_id, packet_type) + payload.encode("utf-8") + b"\0\0"
+        self.socket.sendall(struct.pack("<i", len(body)) + body)
+        length = struct.unpack("<i", self._read_exactly(4))[0]
+        packet = self._read_exactly(length)
+        response_id, response_type = struct.unpack("<ii", packet[:8])
+        return response_id, response_type, packet[8:-2].decode("utf-8", errors="replace")
+
+    def command(self, command: str) -> str:
+        response_id, _, response = self._request(2, command)
+        if response_id != self.next_id - 1:
+            raise RuntimeError(f"Unexpected RCON response ID for command: {command}")
+        print(f"RCON `{command}` -> {response}", flush=True)
+        return response
+
+    def close(self) -> None:
+        try:
+            self.socket.close()
+        except OSError:
+            pass
+
+
+def log_text() -> str:
+    try:
+        return LOG_PATH.read_text(encoding="utf-8", errors="replace")
+    except FileNotFoundError:
+        return ""
+
+
+def wait_for_log(proc: subprocess.Popen[bytes], marker: str, timeout: int) -> None:
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if marker in log_text():
+            print(f"PASS: observed server marker: {marker}", flush=True)
+            return
+        if proc.poll() is not None:
+            raise RuntimeError(f"Server exited with {proc.returncode} before marker: {marker}")
+        time.sleep(0.25)
+    raise TimeoutError(f"Timed out waiting for server marker: {marker}")
+
+
+def connect_rcon(proc: subprocess.Popen[bytes], password: str) -> Rcon:
+    deadline = time.monotonic() + RCON_TIMEOUT
+    last_error: Exception | None = None
+    while time.monotonic() < deadline:
+        if proc.poll() is not None:
+            raise RuntimeError(f"Server exited with {proc.returncode} before RCON became available")
+        try:
+            return Rcon(password)
+        except (OSError, ConnectionError, RuntimeError) as exc:
+            last_error = exc
+            time.sleep(0.5)
+    raise TimeoutError(f"RCON did not become available: {last_error}")
+
+
+def write_test_server_files(password: str) -> None:
+    RUN_DIR.mkdir(exist_ok=True)
+    (RUN_DIR / "eula.txt").write_text("eula=true\n", encoding="utf-8")
+    (RUN_DIR / "server.properties").write_text(
+        "motd=Superwars CI integration test\n"
+        "online-mode=false\n"
+        "server-port=25565\n"
+        "server-ip=\n"
+        "enable-rcon=true\n"
+        f"rcon.password={password}\n"
+        f"rcon.port={RCON_PORT}\n"
+        "sync-chunk-writes=true\n"
+        "spawn-protection=0\n",
+        encoding="utf-8",
+    )
+
+
+def main() -> int:
+    password = secrets.token_urlsafe(24)
+    write_test_server_files(password)
+    LOG_PATH.unlink(missing_ok=True)
+
+    process: subprocess.Popen[bytes] | None = None
+    rcon: Rcon | None = None
+    try:
+        with LOG_PATH.open("wb") as log:
+            process = subprocess.Popen(
+                ["./gradlew", "--no-daemon", "runServer", "--console=plain"],
+                cwd=ROOT,
+                stdin=subprocess.DEVNULL,
+                stdout=log,
+                stderr=subprocess.STDOUT,
+            )
+            wait_for_log(process, "Done (", STARTUP_TIMEOUT)
+            wait_for_log(process, "Registered 52 Quirks.", 30)
+            wait_for_log(process, "[DB] SQLite database ready.", 30)
+            wait_for_log(process, "SUPERWARS V3 READY", 30)
+            rcon = connect_rcon(process, password)
+
+            # Exercise initialized mod command handlers and the SQLite status path.
+            event_status = rcon.command("superwars event status")
+            if "No event is currently active" not in event_status:
+                raise AssertionError(f"Unexpected event status output: {event_status!r}")
+            db_status = rcon.command("superwars db")
+            if "Database Status" not in db_status or "Ready:" not in db_status or "SQLite" not in db_status:
+                raise AssertionError(f"Database command did not report a ready SQLite backend: {db_status!r}")
+            quirks = rcon.command("quirk list")
+            if "All Quirks (" not in quirks or "52" not in quirks:
+                raise AssertionError(f"Quirk registry command returned an unexpected result: {quirks!r}")
+            dummy_help = rcon.command("training list")
+            if "Training Dummy Types" not in dummy_help or "Usage:" not in dummy_help:
+                raise AssertionError(f"Training command registration failed: {dummy_help!r}")
+            reload_status = rcon.command("superwars reload")
+            if "configs reloaded" not in reload_status:
+                raise AssertionError(f"Config reload command failed: {reload_status!r}")
+
+            # Exercise entity registration, Mob attributes, construction, and world insertion.
+            for entity_id in ("training_dummy", "shadow_clone", "cannon"):
+                spawn_probe = rcon.command(f"summon superwars:{entity_id} 0 100 0")
+                if "Summoned" not in spawn_probe:
+                    raise AssertionError(f"Summoning superwars:{entity_id} failed: {spawn_probe!r}")
+                rcon.command(f"kill @e[type=superwars:{entity_id}]")
+
+            # Stop cleanly so persistence callbacks and database shutdown are covered.
+            try:
+                rcon.command("stop")
+            except (ConnectionError, OSError):
+                # The server can close RCON immediately after accepting stop.
+                pass
+            rcon.close()
+            rcon = None
+            process.wait(timeout=STOP_TIMEOUT)
+            if process.returncode != 0:
+                raise RuntimeError(f"Gradle/server exited with status {process.returncode}")
+            wait_for_log(process, "All data saved and state cleared.", 30)
+
+        # Inspect the on-disk database after shutdown, not merely its startup log line.
+        db_path = RUN_DIR / "world" / "data" / "superwars.db"
+        if not db_path.is_file():
+            raise AssertionError(f"SQLite database file was not created: {db_path}")
+        with sqlite3.connect(db_path) as connection:
+            integrity = connection.execute("PRAGMA integrity_check").fetchone()
+            if integrity != ("ok",):
+                raise AssertionError(f"SQLite integrity check failed: {integrity!r}")
+            tables = {row[0] for row in connection.execute(
+                "SELECT name FROM sqlite_master WHERE type='table'")}
+        expected_tables = {
+            "player_stats", "mp_transactions", "duel_history", "quest_log",
+            "ability_usage", "server_event_log",
+        }
+        missing_tables = expected_tables - tables
+        if missing_tables:
+            raise AssertionError(f"SQLite schema is missing tables: {sorted(missing_tables)}")
+
+        final_log = log_text()
+        forbidden = (
+            "InvalidInjectionException",
+            "Critical injection failure",
+            "Mixin apply for mod superwars failed",
+            "Exception in server tick loop",
+        )
+        found = [marker for marker in forbidden if marker in final_log]
+        if found:
+            raise RuntimeError("Fatal startup/runtime errors in server log: " + ", ".join(found))
+        result = (
+            "PASS: server startup, 52-Quirk registry, SQLite, mod commands, "
+            "training-dummy/shadow-clone/cannon spawning, database integrity, "
+            "and clean persistence shutdown"
+        )
+        print(result)
+        summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
+        if summary_path:
+            with open(summary_path, "a", encoding="utf-8") as summary:
+                summary.write(
+                    "## Dedicated server integration\n"
+                    "- Startup and all 52 Quirks registered\n"
+                    "- SQLite commands and schema; `PRAGMA integrity_check` passed\n"
+                    "- Event, Quirk list, training list, and config reload commands\n"
+                    "- Training dummy, shadow clone, and cannon summon commands\n"
+                    "- Clean shutdown and persistence callback\n\n"
+                )
+        return 0
+    except Exception as exc:
+        detail = f"FAIL: {type(exc).__name__}: {exc}"
+        print(detail, file=sys.stderr, flush=True)
+        escaped = detail.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+        print(f"::error title=Server integration test::{escaped}", file=sys.stderr, flush=True)
+        tail = "\n".join(log_text().splitlines()[-80:])
+        escaped_tail = tail.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+        print(f"::error title=Server integration log tail::{escaped_tail}", file=sys.stderr, flush=True)
+        print("--- server-integration.log (tail) ---", file=sys.stderr)
+        print("\n".join(log_text().splitlines()[-160:]), file=sys.stderr)
+        return 1
+    finally:
+        if rcon is not None:
+            rcon.close()
+        if process is not None and process.poll() is None:
+            process.terminate()
+            try:
+                process.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                process.wait()
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
