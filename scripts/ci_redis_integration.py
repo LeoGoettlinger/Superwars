@@ -146,10 +146,11 @@ def main() -> int:
         return 0
     except Exception as exc:
         detail = f"FAIL: {type(exc).__name__}: {exc}"
-        print(detail, file=sys.stderr, flush=True)
-        tail = "\n".join(log_text().splitlines()[-120:])
-        print("--- redis-integration.log (tail) ---", file=sys.stderr)
-        print(tail, file=sys.stderr)
+        tail = "\n".join(log_text().splitlines()[-60:])
+        report = f"{detail}\n--- redis-integration.log (tail) ---\n{tail}"
+        print(report, file=sys.stderr, flush=True)
+        escaped = report.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+        print(f"::error title=Redis-enabled integration failure::{escaped}", file=sys.stderr, flush=True)
         return 1
     finally:
         if rcon is not None:
