@@ -2,6 +2,7 @@
 """Run live dedicated-server integration checks through Minecraft RCON."""
 from __future__ import annotations
 
+import os
 import secrets
 import socket
 import sqlite3
@@ -199,10 +200,23 @@ def main() -> int:
         found = [marker for marker in forbidden if marker in final_log]
         if found:
             raise RuntimeError("Fatal startup/runtime errors in server log: " + ", ".join(found))
-        print(
+        result = (
             "PASS: server startup, 52-Quirk registry, SQLite, mod commands, "
-            "training-dummy spawn/query/removal, and clean persistence shutdown"
+            "training-dummy/shadow-clone/cannon spawning, database integrity, "
+            "and clean persistence shutdown"
         )
+        print(result)
+        summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
+        if summary_path:
+            with open(summary_path, "a", encoding="utf-8") as summary:
+                summary.write(
+                    "## Dedicated server integration\n"
+                    "- Startup and all 52 Quirks registered\n"
+                    "- SQLite commands and schema; `PRAGMA integrity_check` passed\n"
+                    "- Event, Quirk list, training list, and config reload commands\n"
+                    "- Training dummy, shadow clone, and cannon summon commands\n"
+                    "- Clean shutdown and persistence callback\n\n"
+                )
         return 0
     except Exception as exc:
         detail = f"FAIL: {type(exc).__name__}: {exc}"

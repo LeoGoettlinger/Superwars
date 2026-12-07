@@ -65,8 +65,10 @@ jobs:
           set -e
           if grep -q 'Reloading ResourceManager' client-smoke.log; then
             echo "Client reached resource loading (timeout status: $status)."
+            echo '- Client smoke: reached resource loading; graphics initialized.' >> "$GITHUB_STEP_SUMMARY"
           elif grep -q 'Failed to create backend OpenGL' client-smoke.log && ! grep -Eq 'Mixin apply for mod superwars failed|InvalidInjectionException' client-smoke.log; then
             echo "Client mixin bootstrap passed; this headless runner lacks a usable OpenGL context."
+            echo '- Client smoke: mixin bootstrap passed, but this runner could not initialize OpenGL; no graphical gameplay was tested.' >> "$GITHUB_STEP_SUMMARY"
           else
             cat client-smoke.log
             exit 1
