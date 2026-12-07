@@ -32,29 +32,17 @@ jobs:
           set -o pipefail
           ./gradlew --no-daemon clean build --stacktrace 2>&1 | tee gradle-build.log
 
-      - name: Smoke test dedicated server startup
+      - name: Smoke test dedicated server and gameplay hooks
         id: server-smoke
-        run: |
-          mkdir -p run
-          printf 'eula=true\n' > run/eula.txt
-          set +e
-          timeout 90s ./gradlew --no-daemon runServer --console=plain > server-smoke.log 2>&1
-          status=$?
-          set -e
-          if grep -q 'Done (' server-smoke.log; then
-            echo "Dedicated server reached the ready state (timeout status: $status)."
-          else
-            cat server-smoke.log
-            exit 1
-          fi
+        run: python3 scripts/ci_server_integration.py
 
       - name: Report server smoke failure
         if: always() && steps.server-smoke.outcome == 'failure'
         run: |
           python3 - <<'PY'
           from pathlib import Path
-          log = Path("server-smoke.log")
-          lines = log.read_text(errors="replace").splitlines() if log.exists() else ["Server smoke test did not create a log."]
+          log = Path("server-integration.log")
+          lines = log.read_text(errors="replace").splitlines() if log.exists() else ["Server integration test did not create a log."]
           markers = ("[main/ERROR]", "InvalidInjectionException", "Critical injection failure", "Error loading class", "FAILED during APPLY", "Caused by:", "Exception:")
           indices = [i for i, line in enumerate(lines) if any(marker in line for marker in markers)]
           if indices:

@@ -1,7 +1,6 @@
 package net.samplecraft.superwars.registry;
 
-import net.minecraft.world.entity.EntityDimensions;
-import net.minecraft.resources.ResourceKey;
+import net.fabricmc.fabric.api.object.builder.v1.entity.FabricDefaultAttributeRegistry;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.world.entity.EntityType;
@@ -43,5 +42,10 @@ public class SuperwarsEntities {
                 .sized(1f, 1f)
                 .build(ResourceKey.create(Registries.ENTITY_TYPE, cnId))
         );
+
+        // Mob entity types must have attributes registered before they are spawned.
+        FabricDefaultAttributeRegistry.register(TRAINING_DUMMY, TrainingDummyEntity.createAttributes());
+        FabricDefaultAttributeRegistry.register(SHADOW_CLONE, ShadowCloneEntity.createAttributes());
+        FabricDefaultAttributeRegistry.register(CANNON, CannonEntity.createAttributes());
     }
 }
