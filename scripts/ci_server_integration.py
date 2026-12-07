@@ -141,6 +141,15 @@ def main() -> int:
             db_status = rcon.command("superwars db")
             if "Database Status" not in db_status or "Ready:" not in db_status or "SQLite" not in db_status:
                 raise AssertionError(f"Database command did not report a ready SQLite backend: {db_status!r}")
+            quirks = rcon.command("quirk list")
+            if "All Quirks (" not in quirks or "52" not in quirks:
+                raise AssertionError(f"Quirk registry command returned an unexpected result: {quirks!r}")
+            dummy_help = rcon.command("training list")
+            if "Training Dummy Types" not in dummy_help or "Usage:" not in dummy_help:
+                raise AssertionError(f"Training command registration failed: {dummy_help!r}")
+            reload_status = rcon.command("superwars reload")
+            if "configs reloaded" not in reload_status:
+                raise AssertionError(f"Config reload command failed: {reload_status!r}")
 
             # Exercise entity registration, Mob attributes, construction, and world insertion.
             spawn_probe = rcon.command("summon superwars:training_dummy 0 100 0")
