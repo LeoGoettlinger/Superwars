@@ -999,7 +999,7 @@ public class SuperwarsCommands {
             // /superwars db — database status and diagnostics
             .then(literal("db").requires(PermissionManager.require(SuperwarsPermission.ADMIN_DB)).executes(ctx -> {
                 var provider = net.samplecraft.superwars.database.SuperwarsDatabase.getProvider();
-                boolean redis = net.samplecraft.superwars.database.redis.RedisSyncManager.isReady();
+                boolean redis = net.samplecraft.superwars.database.SuperwarsDatabase.isRedisReady();
                 ctx.getSource().sendSystemMessage(Component.literal(
                     "§6§l━━ Database Status ━━\n" +
                     "§7Type:       " + net.samplecraft.superwars.database.SuperwarsDatabase.getStatusString() + "\n" +

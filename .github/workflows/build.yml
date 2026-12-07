@@ -32,7 +32,10 @@ jobs:
           set -o pipefail
           ./gradlew --no-daemon clean build --stacktrace 2>&1 | tee gradle-build.log
 
-      - name: Smoke test dedicated server and gameplay hooks
+      - name: Verify packaged runtime dependencies and resources
+        run: python3 scripts/ci_packaging.py
+
+      - name: Smoke test dedicated server and gameplay hooks (SQLite, Redis disabled)
         id: server-smoke
         run: python3 scripts/ci_server_integration.py
 

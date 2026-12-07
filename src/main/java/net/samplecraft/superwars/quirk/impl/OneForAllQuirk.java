@@ -13,7 +13,6 @@ import net.minecraft.world.phys.Vec3;
 import net.samplecraft.superwars.component.QuirkComponent;
 import net.samplecraft.superwars.quirk.base.Quirk;
 import net.samplecraft.superwars.quirk.base.SubAbility;
-import net.samplecraft.superwars.registry.SuperwarsSounds;
 import net.samplecraft.superwars.util.CombatUtil;
 import net.samplecraft.superwars.util.ParticleUtil;
 

@@ -43,7 +43,6 @@ public class SuperwarsMain implements ModInitializer {
         // 2. Registries
         SuperwarsComponents.register();
         SuperwarsEffects.register();
-        SuperwarsSounds.register();
         SuperwarsParticles.register();
         SuperwarsEntities.register();
         SuperwarsItems.register();

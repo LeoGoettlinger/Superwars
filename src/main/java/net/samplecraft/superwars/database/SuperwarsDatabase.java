@@ -48,6 +48,8 @@ public class SuperwarsDatabase {
 
     private static DatabaseProvider provider;
     private static Path defaultDbPath;
+    // Do not resolve/load the optional Redis implementation in local/SQLite mode.
+    private static boolean redisStarted;
 
     // Async executor for non-critical writes
     private static final ScheduledExecutorService ASYNC =
@@ -107,6 +109,7 @@ public class SuperwarsDatabase {
 
         // Connect Redis (if enabled and SQL backend is multi-server capable)
         if (cfg.redisEnabled && provider.isCrossServerCapable()) {
+            redisStarted = true;
             RedisSyncManager.connect();
             registerRedisHandlers();
         } else if (cfg.redisEnabled && !provider.isCrossServerCapable()) {
@@ -128,10 +131,11 @@ public class SuperwarsDatabase {
             }, 5, 5, java.util.concurrent.TimeUnit.MINUTES);
         }
 
+        boolean redisReady = redisStarted && RedisSyncManager.isReady();
         SuperwarsMain.LOGGER.info("[DB] {} database ready. Cross-server: {}. Redis sync: {}.",
             provider.getName(),
             provider.isCrossServerCapable() ? "YES" : "NO",
-            RedisSyncManager.isReady() ? "YES" : "NO");
+            redisReady ? "YES" : "NO");
     }
 
     private static void registerRedisHandlers() {
@@ -152,7 +156,10 @@ public class SuperwarsDatabase {
 
     public static void close() {
         ASYNC.shutdown();
-        RedisSyncManager.close();
+        if (redisStarted) {
+            RedisSyncManager.close();
+            redisStarted = false;
+        }
         if (provider != null) provider.close();
     }
 
@@ -185,6 +192,7 @@ public class SuperwarsDatabase {
     }
 
     public static boolean isReady()                { return provider != null && provider.isReady(); }
+    public static boolean isRedisReady()            { return redisStarted && RedisSyncManager.isReady(); }
     public static DatabaseProvider getProvider()   { return provider; }
     public static Path getDefaultDbPath()          { return defaultDbPath; }
 
@@ -209,7 +217,7 @@ public class SuperwarsDatabase {
         if (provider instanceof MySQLProvider mp) {
             base += " §8(" + mp.getPoolStats() + ")";
         }
-        if (RedisSyncManager.isReady()) base += " §b+ Redis";
+        if (isRedisReady()) base += " §b+ Redis";
         return base;
     }
 }

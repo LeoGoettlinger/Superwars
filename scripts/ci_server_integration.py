@@ -196,12 +196,16 @@ def main() -> int:
             "Critical injection failure",
             "Mixin apply for mod superwars failed",
             "Exception in server tick loop",
+            "NoClassDefFoundError: org/apache/commons/pool2/impl/GenericObjectPoolConfig",
+            "ClassNotFoundException: org.apache.commons.pool2.impl.GenericObjectPoolConfig",
         )
         found = [marker for marker in forbidden if marker in final_log]
         if found:
             raise RuntimeError("Fatal startup/runtime errors in server log: " + ", ".join(found))
+        if "Redis sync: NO." not in final_log:
+            raise RuntimeError("Integration server did not confirm Redis-disabled startup")
         result = (
-            "PASS: server startup, 52-Quirk registry, SQLite, mod commands, "
+            "PASS: Redis-disabled SQLite startup, 52-Quirk registry, mod commands, "
             "training-dummy/shadow-clone/cannon spawning, database integrity, "
             "and clean persistence shutdown"
         )

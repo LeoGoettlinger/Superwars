@@ -52,6 +52,10 @@ dependencies {
     include        "org.mariadb.jdbc:mariadb-java-client:3.3.3"
     implementation "redis.clients:jedis:5.1.2"
     include        "redis.clients:jedis:5.1.2"
+    // Jedis' pool classes are loaded by RedisSyncManager. Bundle this transitive
+    // runtime dependency explicitly so Redis-enabled installs are self-contained.
+    implementation "org.apache.commons:commons-pool2:2.12.0"
+    include        "org.apache.commons:commons-pool2:2.12.0"
 
     compileOnly    "net.luckperms:api:5.4"
 }
