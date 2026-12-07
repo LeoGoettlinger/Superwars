@@ -104,6 +104,9 @@ def main() -> int:
         print(detail, file=sys.stderr, flush=True)
         escaped = detail.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
         print(f"::error title=Server integration test::{escaped}", file=sys.stderr, flush=True)
+        tail = "\n".join(log_text().splitlines()[-80:])
+        escaped_tail = tail.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+        print(f"::error title=Server integration log tail::{escaped_tail}", file=sys.stderr, flush=True)
         print("--- server-integration.log (tail) ---", file=sys.stderr)
         print("\n".join(log_text().splitlines()[-160:]), file=sys.stderr)
         if process is not None and process.poll() is None:
