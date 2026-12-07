@@ -54,8 +54,9 @@ def configure_test_server(password: str) -> None:
         encoding="utf-8",
     )
 
-    config_dir = RUN_DIR / "config" / "superwars"
-    config_dir.mkdir(parents=True, exist_ok=True)
+    # Fabric's game directory and Gradle's server run directory can differ;
+    # write both candidate config roots so the test always exercises this mode.
+    config_dirs = (RUN_DIR / "config" / "superwars", ROOT / "config" / "superwars")
     database = {
         "type": "mysql",
         "host": "127.0.0.1",
@@ -74,9 +75,11 @@ def configure_test_server(password: str) -> None:
         "redis_pool_size": 4,
         "redis_timeout_ms": 3000,
     }
-    (config_dir / "database.json").write_text(
-        json.dumps(database, indent=2) + "\n", encoding="utf-8"
-    )
+    for config_dir in config_dirs:
+        config_dir.mkdir(parents=True, exist_ok=True)
+        (config_dir / "database.json").write_text(
+            json.dumps(database, indent=2) + "\n", encoding="utf-8"
+        )
 
 
 def main() -> int:
@@ -146,7 +149,7 @@ def main() -> int:
         return 0
     except Exception as exc:
         detail = f"FAIL: {type(exc).__name__}: {exc}"
-        tail = "\n".join(log_text().splitlines()[-60:])
+        tail = "\n".join(log_text().splitlines()[-120:])
         report = f"{detail}\n--- redis-integration.log (tail) ---\n{tail}"
         print(report, file=sys.stderr, flush=True)
         escaped = report.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
