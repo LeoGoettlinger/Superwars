@@ -1,0 +1,167 @@
+#!/usr/bin/env python3
+"""Exercise the Redis-enabled MySQL path against live CI services."""
+from __future__ import annotations
+
+import json
+import os
+import re
+import secrets
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+from ci_server_integration import RCON_PORT, RUN_DIR, connect_rcon
+
+ROOT = Path(__file__).resolve().parents[1]
+LOG_PATH = ROOT / "redis-integration.log"
+STARTUP_TIMEOUT = 180
+STOP_TIMEOUT = 45
+
+
+def log_text() -> str:
+    try:
+        return LOG_PATH.read_text(encoding="utf-8", errors="replace")
+    except FileNotFoundError:
+        return ""
+
+
+def wait_for_log(process: subprocess.Popen[bytes], marker: str, timeout: int) -> None:
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if marker in log_text():
+            print(f"PASS: observed {marker}", flush=True)
+            return
+        if process.poll() is not None:
+            raise RuntimeError(f"Minecraft exited with {process.returncode} before: {marker}")
+        time.sleep(0.25)
+    raise TimeoutError(f"Timed out waiting for server log marker: {marker}")
+
+
+def configure_test_server(password: str) -> None:
+    RUN_DIR.mkdir(exist_ok=True)
+    (RUN_DIR / "eula.txt").write_text("eula=true\n", encoding="utf-8")
+    (RUN_DIR / "server.properties").write_text(
+        "motd=Superwars Redis CI integration test\n"
+        "online-mode=false\n"
+        "server-port=25565\n"
+        "server-ip=\n"
+        "enable-rcon=true\n"
+        f"rcon.password={password}\n"
+        f"rcon.port={RCON_PORT}\n"
+        "sync-chunk-writes=true\n"
+        "spawn-protection=0\n",
+        encoding="utf-8",
+    )
+
+    config_dir = RUN_DIR / "config" / "superwars"
+    config_dir.mkdir(parents=True, exist_ok=True)
+    database = {
+        "type": "mysql",
+        "host": "127.0.0.1",
+        "port": 3306,
+        "database": "superwars",
+        "username": "superwars_user",
+        "password": "ci_test_password",
+        "pool_max_size": 4,
+        "connection_timeout_ms": 10000,
+        "redis_enabled": True,
+        "redis_host": "127.0.0.1",
+        "redis_port": 6379,
+        "redis_password": "",
+        "redis_database": 0,
+        "redis_ssl": False,
+        "redis_pool_size": 4,
+        "redis_timeout_ms": 3000,
+    }
+    (config_dir / "database.json").write_text(
+        json.dumps(database, indent=2) + "\n", encoding="utf-8"
+    )
+
+
+def main() -> int:
+    password = secrets.token_urlsafe(24)
+    configure_test_server(password)
+    LOG_PATH.unlink(missing_ok=True)
+
+    process: subprocess.Popen[bytes] | None = None
+    rcon: Rcon | None = None
+    try:
+        with LOG_PATH.open("wb") as log:
+            process = subprocess.Popen(
+                ["./gradlew", "--no-daemon", "runServer", "--console=plain"],
+                cwd=ROOT,
+                stdin=subprocess.DEVNULL,
+                stdout=log,
+                stderr=subprocess.STDOUT,
+            )
+            wait_for_log(process, "[DB] MySQL connected:", STARTUP_TIMEOUT)
+            wait_for_log(process, "[Redis] Connected to 127.0.0.1:6379 (db 0)", 60)
+            wait_for_log(
+                process,
+                "[DB] MySQL database ready. Cross-server: YES. Redis sync: YES.",
+                60,
+            )
+            wait_for_log(process, "SUPERWARS V3 READY", 30)
+
+            rcon = connect_rcon(process, password)
+            status = re.sub(r"§.", "", rcon.command("superwars db"))
+            if not re.search(r"Cross-server:\s*Yes", status) or not re.search(r"Redis sync:\s*Active", status):
+                raise AssertionError(f"Database status did not confirm active MySQL + Redis: {status!r}")
+
+            # RedisSyncManager.connect() already borrowed a pooled resource and
+            # completed PING/SELECT before reporting the active status above.
+            final_log = log_text()
+            forbidden = (
+                "NoClassDefFoundError: org/apache/commons/pool2/impl/GenericObjectPoolConfig",
+                "ClassNotFoundException: org.apache.commons.pool2.impl.GenericObjectPoolConfig",
+                "[Redis] Connection failed:",
+            )
+            found = [marker for marker in forbidden if marker in final_log]
+            if found:
+                raise RuntimeError("Redis integration log contains errors: " + ", ".join(found))
+
+            try:
+                rcon.command("stop")
+            except (ConnectionError, OSError):
+                pass
+            rcon.close()
+            rcon = None
+            process.wait(timeout=STOP_TIMEOUT)
+            if process.returncode != 0:
+                raise RuntimeError(f"Minecraft exited with status {process.returncode}")
+
+        result = "PASS: MySQL connected, Redis pool created, Redis ping/subscriber started, and clean shutdown"
+        print(result)
+        summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
+        if summary_path:
+            with open(summary_path, "a", encoding="utf-8") as summary:
+                summary.write(
+                    "## Redis-enabled integration\n"
+                    "- MySQL and Redis service connections established\n"
+                    "- Jedis pool initialized; Redis ping and subscriber startup succeeded\n"
+                    "- `/superwars db` reported MySQL and Redis active\n"
+                    "- Clean shutdown completed\n\n"
+                )
+        return 0
+    except Exception as exc:
+        detail = f"FAIL: {type(exc).__name__}: {exc}"
+        print(detail, file=sys.stderr, flush=True)
+        tail = "\n".join(log_text().splitlines()[-120:])
+        print("--- redis-integration.log (tail) ---", file=sys.stderr)
+        print(tail, file=sys.stderr)
+        return 1
+    finally:
+        if rcon is not None:
+            rcon.close()
+        if process is not None and process.poll() is None:
+            process.terminate()
+            try:
+                process.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                process.wait()
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

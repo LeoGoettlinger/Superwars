@@ -12,6 +12,30 @@ jobs:
   build:
     name: Compile and package (Minecraft 26.3)
     runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: ci_root_password
+          MYSQL_DATABASE: superwars
+          MYSQL_USER: superwars_user
+          MYSQL_PASSWORD: ci_test_password
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -pci_root_password"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=10
+      redis:
+        image: redis:7.4-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd="redis-cli ping"
+          --health-interval=5s
+          --health-timeout=3s
+          --health-retries=10
     steps:
       - name: Check out source
         uses: actions/checkout@v5
@@ -38,6 +62,9 @@ jobs:
       - name: Smoke test dedicated server and gameplay hooks (SQLite, Redis disabled)
         id: server-smoke
         run: python3 scripts/ci_server_integration.py
+
+      - name: Smoke test Redis-enabled MySQL integration
+        run: python3 scripts/ci_redis_integration.py
 
       - name: Report server smoke failure
         if: always() && steps.server-smoke.outcome == 'failure'
