@@ -58,9 +58,15 @@ public class MySQLProvider implements DatabaseProvider {
         Class.forName(driverClass);
 
         HikariConfig hikari = new HikariConfig();
-        hikari.setJdbcUrl(String.format("jdbc:%s://%s:%d/%s?useSSL=%s&serverTimezone=UTC&characterEncoding=utf8",
+        // MySQL 8 defaults to caching_sha2_password. Without TLS the driver
+        // must be allowed to retrieve the server's RSA public key to complete
+        // authentication; this option is MySQL-specific (not MariaDB Connector/J).
+        String publicKeyOption = "mysql".equals(jdbcProtocol) && !cfg.sslEnabled
+            ? "&allowPublicKeyRetrieval=true"
+            : "";
+        hikari.setJdbcUrl(String.format("jdbc:%s://%s:%d/%s?useSSL=%s&serverTimezone=UTC&characterEncoding=utf8%s",
             jdbcProtocol, cfg.host, cfg.port, cfg.database,
-            cfg.sslEnabled ? "true" : "false"));
+            cfg.sslEnabled ? "true" : "false", publicKeyOption));
         hikari.setUsername(cfg.username);
         hikari.setPassword(cfg.password);
         hikari.setDriverClassName(driverClass);
