@@ -5,6 +5,8 @@ import net.samplecraft.superwars.config.ConfigManager;
 import net.samplecraft.superwars.config.DatabaseConfig;
 
 import java.io.IOException;
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Proxy;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.*;
@@ -27,6 +29,7 @@ import java.sql.*;
 public class SQLiteProvider implements DatabaseProvider {
 
     private Connection connection;
+    private Connection sharedHandle;
     private Path dbPath;
 
     public SQLiteProvider(Path defaultPath) {
@@ -41,6 +44,15 @@ public class SQLiteProvider implements DatabaseProvider {
         Files.createDirectories(dbPath.getParent());
         Class.forName("org.sqlite.JDBC");
         connection = DriverManager.getConnection("jdbc:sqlite:" + dbPath.toAbsolutePath());
+        // Hand callers a close-shielded view: closing a borrowed SQLite handle must
+        // not close the one shared connection owned by this provider.
+        sharedHandle = (Connection) Proxy.newProxyInstance(
+            Connection.class.getClassLoader(), new Class<?>[] { Connection.class },
+            (proxy, method, args) -> {
+                if (method.getName().equals("close") && method.getParameterCount() == 0) return null;
+                try { return method.invoke(connection, args); }
+                catch (InvocationTargetException e) { throw e.getCause(); }
+            });
 
         DatabaseConfig cfg = ConfigManager.getDatabase();
         try (Statement s = connection.createStatement()) {
@@ -57,7 +69,7 @@ public class SQLiteProvider implements DatabaseProvider {
         if (connection == null || connection.isClosed()) {
             throw new SQLException("SQLite connection is not open.");
         }
-        return connection;
+        return sharedHandle;
     }
 
     @Override

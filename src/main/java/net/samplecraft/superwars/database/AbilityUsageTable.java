@@ -36,7 +36,8 @@ public class AbilityUsageTable {
                     + "ON CONFLICT(uuid, ability_id) DO UPDATE SET uses = uses + 1"
                 : "INSERT INTO ability_usage (uuid, ability_id, uses) VALUES (?,?,1) "
                     + "ON DUPLICATE KEY UPDATE uses = uses + 1";
-            try (PreparedStatement ps = SuperwarsDatabase.get().prepareStatement(upsert)) {
+            try (Connection conn = SuperwarsDatabase.get();
+             PreparedStatement ps = conn.prepareStatement(upsert)) {
                 ps.setString(1, uuid);
                 ps.setString(2, abilityId);
                 ps.executeUpdate();
@@ -50,7 +51,8 @@ public class AbilityUsageTable {
     public static List<Map.Entry<String, Integer>> getTopAbilities(String uuid, int limit) {
         List<Map.Entry<String, Integer>> result = new ArrayList<>();
         if (!SuperwarsDatabase.isReady()) return result;
-        try (PreparedStatement ps = SuperwarsDatabase.get().prepareStatement(
+        try (Connection conn = SuperwarsDatabase.get();
+             PreparedStatement ps = conn.prepareStatement(
                 "SELECT ability_id, uses FROM ability_usage WHERE uuid=? ORDER BY uses DESC LIMIT ?")) {
             ps.setString(1, uuid);
             ps.setInt(2, limit);
@@ -67,7 +69,8 @@ public class AbilityUsageTable {
     /** Most used ability across all players (server-wide). */
     public static Map.Entry<String, Long> getMostUsedGlobal() {
         if (!SuperwarsDatabase.isReady()) return null;
-        try (Statement s = SuperwarsDatabase.get().createStatement();
+        try (Connection conn = SuperwarsDatabase.get();
+             Statement s = conn.createStatement();
              ResultSet rs = s.executeQuery(
                  "SELECT ability_id, SUM(uses) AS total FROM ability_usage GROUP BY ability_id ORDER BY total DESC LIMIT 1")) {
             if (rs.next()) return Map.entry(rs.getString("ability_id"), rs.getLong("total"));

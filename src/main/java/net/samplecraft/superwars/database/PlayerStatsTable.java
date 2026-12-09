@@ -146,7 +146,8 @@ public class PlayerStatsTable {
                 domains_used, quirk_assigns, mana_max, mana_pool_lv, ua_unlocked
             ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
             """ + updateClause;
-        try (PreparedStatement ps = SuperwarsDatabase.get().prepareStatement(sql)) {
+        try (Connection conn = SuperwarsDatabase.get();
+             PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setString(1,  row.uuid);
             ps.setString(2,  row.username);
             ps.setLong(3,    row.firstSeen);
@@ -185,7 +186,8 @@ public class PlayerStatsTable {
 
     public static void increment(String uuid, String column, long amount) {
         if (!SuperwarsDatabase.isReady() || amount == 0) return;
-        try (PreparedStatement ps = SuperwarsDatabase.get().prepareStatement(
+        try (Connection conn = SuperwarsDatabase.get();
+             PreparedStatement ps = conn.prepareStatement(
                 "UPDATE player_stats SET " + column + " = " + column + " + ? WHERE uuid = ?")) {
             ps.setLong(1, amount);
             ps.setString(2, uuid);
@@ -200,7 +202,8 @@ public class PlayerStatsTable {
         String maxExpression = SuperwarsDatabase.isSQLiteBackend()
             ? "MAX(" + column + ", ?)"
             : "GREATEST(" + column + ", ?)";
-        try (PreparedStatement ps = SuperwarsDatabase.get().prepareStatement(
+        try (Connection conn = SuperwarsDatabase.get();
+             PreparedStatement ps = conn.prepareStatement(
                 "UPDATE player_stats SET " + column + " = " + maxExpression + " WHERE uuid = ?")) {
             ps.setDouble(1, newValue);
             ps.setString(2, uuid);
@@ -214,7 +217,8 @@ public class PlayerStatsTable {
 
     public static Optional<PlayerStatsRow> get(String uuid) {
         if (!SuperwarsDatabase.isReady()) return Optional.empty();
-        try (PreparedStatement ps = SuperwarsDatabase.get().prepareStatement(
+        try (Connection conn = SuperwarsDatabase.get();
+             PreparedStatement ps = conn.prepareStatement(
                 "SELECT * FROM player_stats WHERE uuid = ?")) {
             ps.setString(1, uuid);
             try (ResultSet rs = ps.executeQuery()) {
@@ -232,7 +236,8 @@ public class PlayerStatsTable {
         List<PlayerStatsRow> result = new ArrayList<>();
         if (!SuperwarsDatabase.isReady()) return result;
         String sql = "SELECT * FROM player_stats ORDER BY " + column + " DESC LIMIT ?";
-        try (PreparedStatement ps = SuperwarsDatabase.get().prepareStatement(sql)) {
+        try (Connection conn = SuperwarsDatabase.get();
+             PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setInt(1, limit);
             try (ResultSet rs = ps.executeQuery()) {
                 while (rs.next()) result.add(PlayerStatsRow.fromResultSet(rs));
@@ -248,7 +253,8 @@ public class PlayerStatsTable {
         if (!SuperwarsDatabase.isReady()) return -1;
         String sql = "SELECT COUNT(*)+1 AS rank FROM player_stats WHERE " + column + " > " +
             "(SELECT " + column + " FROM player_stats WHERE uuid=?)";
-        try (PreparedStatement ps = SuperwarsDatabase.get().prepareStatement(sql)) {
+        try (Connection conn = SuperwarsDatabase.get();
+             PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setString(1, uuid);
             try (ResultSet rs = ps.executeQuery()) {
                 if (rs.next()) return rs.getInt("rank");
@@ -262,7 +268,8 @@ public class PlayerStatsTable {
     /** Count of total players in the database. */
     public static int getTotalPlayers() {
         if (!SuperwarsDatabase.isReady()) return 0;
-        try (Statement s = SuperwarsDatabase.get().createStatement();
+        try (Connection conn = SuperwarsDatabase.get();
+             Statement s = conn.createStatement();
              ResultSet rs = s.executeQuery("SELECT COUNT(*) FROM player_stats")) {
             if (rs.next()) return rs.getInt(1);
         } catch (SQLException e) {
@@ -290,7 +297,8 @@ public class PlayerStatsTable {
                 AVG(duel_elo) AS avg_elo
             FROM player_stats
             """;
-        try (Statement s = SuperwarsDatabase.get().createStatement();
+        try (Connection conn = SuperwarsDatabase.get();
+             Statement s = conn.createStatement();
              ResultSet rs = s.executeQuery(sql)) {
             if (rs.next()) {
                 result.put("total_players",   rs.getInt("total_players"));
@@ -318,7 +326,8 @@ public class PlayerStatsTable {
         String insert = SuperwarsDatabase.isSQLiteBackend()
             ? "INSERT OR IGNORE INTO player_stats (uuid, username, first_seen, last_seen) VALUES (?,?,?,?)"
             : "INSERT IGNORE INTO player_stats (uuid, username, first_seen, last_seen) VALUES (?,?,?,?)";
-        try (PreparedStatement ps = SuperwarsDatabase.get().prepareStatement(insert)) {
+        try (Connection conn = SuperwarsDatabase.get();
+             PreparedStatement ps = conn.prepareStatement(insert)) {
             long now = System.currentTimeMillis();
             ps.setString(1, uuid);
             ps.setString(2, username);

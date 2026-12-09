@@ -51,7 +51,8 @@ public class MpTransactionTable {
         if (!SuperwarsDatabase.isReady()) return;
         // Insert asynchronously — non-critical write
         SuperwarsDatabase.asyncWrite(() -> {
-            try (PreparedStatement ps = SuperwarsDatabase.get().prepareStatement(
+            try (Connection conn = SuperwarsDatabase.get();
+             PreparedStatement ps = conn.prepareStatement(
                     "INSERT INTO mp_transactions (uuid, source, amount, balance, detail, timestamp) VALUES (?,?,?,?,?,?)")) {
                 ps.setString(1, uuid);
                 ps.setString(2, source.name());
@@ -68,7 +69,8 @@ public class MpTransactionTable {
                     : "DELETE FROM mp_transactions WHERE uuid=? AND id NOT IN "
                         + "(SELECT id FROM (SELECT id FROM mp_transactions WHERE uuid=? "
                         + "ORDER BY timestamp DESC LIMIT ?) recent_transactions)";
-                try (PreparedStatement del = SuperwarsDatabase.get().prepareStatement(pruneSql)) {
+                try (Connection deleteConnection = SuperwarsDatabase.get();
+                     PreparedStatement del = deleteConnection.prepareStatement(pruneSql)) {
                     del.setString(1, uuid);
                     del.setString(2, uuid);
                     del.setInt(3, MAX_HISTORY_PER_PLAYER);
@@ -83,7 +85,8 @@ public class MpTransactionTable {
     public static List<String> getHistory(String uuid, int limit) {
         List<String> lines = new ArrayList<>();
         if (!SuperwarsDatabase.isReady()) return lines;
-        try (PreparedStatement ps = SuperwarsDatabase.get().prepareStatement(
+        try (Connection conn = SuperwarsDatabase.get();
+             PreparedStatement ps = conn.prepareStatement(
                 "SELECT * FROM mp_transactions WHERE uuid=? ORDER BY timestamp DESC LIMIT ?")) {
             ps.setString(1, uuid);
             ps.setInt(2, limit);

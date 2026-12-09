@@ -29,7 +29,8 @@ public class QuestLogTable {
     public static void record(String uuid, String questId, String questName, int mpReward, boolean isWeekly) {
         if (!SuperwarsDatabase.isReady()) return;
         SuperwarsDatabase.asyncWrite(() -> {
-            try (PreparedStatement ps = SuperwarsDatabase.get().prepareStatement(
+            try (Connection conn = SuperwarsDatabase.get();
+             PreparedStatement ps = conn.prepareStatement(
                     "INSERT INTO quest_log (uuid, quest_id, quest_name, mp_reward, is_weekly, timestamp) VALUES (?,?,?,?,?,?)")) {
                 ps.setString(1, uuid);
                 ps.setString(2, questId);

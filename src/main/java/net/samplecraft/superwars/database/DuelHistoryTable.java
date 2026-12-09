@@ -60,7 +60,8 @@ public class DuelHistoryTable {
                                double peakDmg) {
         if (!SuperwarsDatabase.isReady()) return;
         SuperwarsDatabase.asyncWrite(() -> {
-            try (PreparedStatement ps = SuperwarsDatabase.get().prepareStatement("""
+            try (Connection conn = SuperwarsDatabase.get();
+             PreparedStatement ps = conn.prepareStatement("""
                     INSERT INTO duel_history
                     (winner_uuid, winner_name, loser_uuid, loser_name, is_draw, duration_s,
                      winner_mp, loser_mp, winner_elo_delta, loser_elo_delta, peak_dmg, timestamp)
@@ -89,7 +90,8 @@ public class DuelHistoryTable {
     public static List<Map<String, Object>> getRecentDuels(String uuid, int limit) {
         List<Map<String, Object>> result = new ArrayList<>();
         if (!SuperwarsDatabase.isReady()) return result;
-        try (PreparedStatement ps = SuperwarsDatabase.get().prepareStatement("""
+        try (Connection conn = SuperwarsDatabase.get();
+             PreparedStatement ps = conn.prepareStatement("""
                 SELECT * FROM duel_history
                 WHERE winner_uuid=? OR loser_uuid=?
                 ORDER BY timestamp DESC LIMIT ?

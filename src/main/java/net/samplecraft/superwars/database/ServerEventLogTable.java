@@ -27,7 +27,8 @@ public class ServerEventLogTable {
     public static void logStart(String eventType, String startedBy, int durationMinutes) {
         if (!SuperwarsDatabase.isReady()) return;
         SuperwarsDatabase.asyncWrite(() -> {
-            try (PreparedStatement ps = SuperwarsDatabase.get().prepareStatement(
+            try (Connection conn = SuperwarsDatabase.get();
+             PreparedStatement ps = conn.prepareStatement(
                     "INSERT INTO server_event_log (event_type, started_by, duration_m, start_ts) VALUES (?,?,?,?)")) {
                 ps.setString(1, eventType);
                 ps.setString(2, startedBy);

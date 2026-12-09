@@ -179,7 +179,8 @@ public class PlayerStatsManager {
         // Best streak from QuestManager
         Integer streakBest = QuestManager.getStreak(player.getUUID());
 
-        try (java.sql.PreparedStatement ps = SuperwarsDatabase.get().prepareStatement("""
+        try (java.sql.Connection conn = SuperwarsDatabase.get();
+             java.sql.PreparedStatement ps = conn.prepareStatement("""
                 UPDATE player_stats SET
                     username=?, last_seen=?,
                     quirk_id=?, quirk_level=?, magic_points=?,

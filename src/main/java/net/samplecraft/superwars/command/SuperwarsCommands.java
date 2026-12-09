@@ -1008,6 +1008,7 @@ public class SuperwarsCommands {
                     "§7DB file:     §f" + (provider instanceof net.samplecraft.superwars.database.provider.SQLiteProvider sqp
                         ? sqp.getDbPath().toString() : "Remote host: " + ConfigManager.getDatabase().host) + "\n" +
                     "§7Ready:       " + (net.samplecraft.superwars.database.SuperwarsDatabase.isReady() ? "§a✓" : "§c✗") + "\n" +
+                    "§7Players:     " + net.samplecraft.superwars.database.PlayerStatsTable.getTotalPlayers() + "\n" +
                     "§7Permissions: " + net.samplecraft.superwars.permission.PermissionManager.getStatusString()
                 ));
                 return 1; }))

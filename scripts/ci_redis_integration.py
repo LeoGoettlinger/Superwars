@@ -109,9 +109,15 @@ def main() -> int:
             wait_for_log(process, "SUPERWARS V3 READY", 30)
 
             rcon = connect_rcon(process, password)
-            status = re.sub(r"§.", "", rcon.command("superwars db"))
-            if not re.search(r"Cross-server:\s*Yes", status) or not re.search(r"Redis sync:\s*Active", status):
-                raise AssertionError(f"Database status did not confirm active MySQL + Redis: {status!r}")
+            status = ""
+            # The diagnostic reads live DB data; repeated queries with a tiny
+            # (four-connection) pool catch JDBC handles that are not returned.
+            for _ in range(16):
+                status = re.sub(r"§.", "", rcon.command("superwars db"))
+                if not re.search(r"Cross-server:\s*Yes", status) or not re.search(r"Redis sync:\s*Active", status):
+                    raise AssertionError(f"Database status did not confirm active MySQL + Redis: {status!r}")
+                if not re.search(r"Ready:\s*✓", status):
+                    raise AssertionError(f"Database stopped reporting ready during repeated reads: {status!r}")
 
             # RedisSyncManager.connect() already borrowed a pooled resource and
             # completed PING/SELECT before reporting the active status above.

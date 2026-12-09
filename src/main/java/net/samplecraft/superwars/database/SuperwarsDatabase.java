@@ -139,7 +139,7 @@ public class SuperwarsDatabase {
         // Schedule WAL checkpoint (SQLite only)
         if (provider instanceof SQLiteProvider) {
             ASYNC.scheduleAtFixedRate(() -> {
-                try (Statement s = get().createStatement()) {
+                try (Connection conn = get(); Statement s = conn.createStatement()) {
                     s.execute("PRAGMA wal_checkpoint(PASSIVE)");
                 } catch (SQLException ignored) {}
             }, 5, 5, java.util.concurrent.TimeUnit.MINUTES);
