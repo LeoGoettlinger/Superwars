@@ -12,26 +12,31 @@ import java.util.*;
 public class AbilityUsageTable {
 
     public static void createTable(Connection conn) throws SQLException {
-        try (Statement s = conn.createStatement()) {
-            s.execute("""
-                CREATE TABLE IF NOT EXISTS ability_usage (
-                    uuid       TEXT    NOT NULL,
-                    ability_id TEXT    NOT NULL,
-                    uses       INTEGER NOT NULL DEFAULT 1,
-                    PRIMARY KEY (uuid, ability_id)
-                )
-                """);
-            s.execute("CREATE INDEX IF NOT EXISTS idx_au_uuid ON ability_usage(uuid, uses DESC)");
-        }
+        boolean sqlite = DatabaseSchema.isSQLite(conn);
+        String sql = sqlite ? """
+            CREATE TABLE IF NOT EXISTS ability_usage (
+                uuid TEXT NOT NULL, ability_id TEXT NOT NULL, uses INTEGER NOT NULL DEFAULT 1,
+                PRIMARY KEY (uuid, ability_id)
+            )
+            """ : """
+            CREATE TABLE IF NOT EXISTS ability_usage (
+                uuid VARCHAR(36) NOT NULL, ability_id VARCHAR(128) NOT NULL, uses INT NOT NULL DEFAULT 1,
+                PRIMARY KEY (uuid, ability_id)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+            """;
+        try (Statement s = conn.createStatement()) { s.execute(sql); }
+        DatabaseSchema.createIndexIfMissing(conn, "idx_au_uuid", "ability_usage", "uuid, uses DESC");
     }
 
     public static void increment(String uuid, String abilityId) {
         if (!SuperwarsDatabase.isReady()) return;
         SuperwarsDatabase.asyncWrite(() -> {
-            try (PreparedStatement ps = SuperwarsDatabase.get().prepareStatement("""
-                    INSERT INTO ability_usage (uuid, ability_id, uses) VALUES (?,?,1)
-                    ON CONFLICT(uuid, ability_id) DO UPDATE SET uses = uses + 1
-                    """)) {
+            String upsert = SuperwarsDatabase.isSQLiteBackend()
+                ? "INSERT INTO ability_usage (uuid, ability_id, uses) VALUES (?,?,1) "
+                    + "ON CONFLICT(uuid, ability_id) DO UPDATE SET uses = uses + 1"
+                : "INSERT INTO ability_usage (uuid, ability_id, uses) VALUES (?,?,1) "
+                    + "ON DUPLICATE KEY UPDATE uses = uses + 1";
+            try (PreparedStatement ps = SuperwarsDatabase.get().prepareStatement(upsert)) {
                 ps.setString(1, uuid);
                 ps.setString(2, abilityId);
                 ps.executeUpdate();

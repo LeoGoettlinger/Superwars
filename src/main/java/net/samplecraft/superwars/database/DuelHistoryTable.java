@@ -26,27 +26,30 @@ import java.util.*;
 public class DuelHistoryTable {
 
     public static void createTable(Connection conn) throws SQLException {
-        try (Statement s = conn.createStatement()) {
-            s.execute("""
-                CREATE TABLE IF NOT EXISTS duel_history (
-                    id               INTEGER PRIMARY KEY AUTOINCREMENT,
-                    winner_uuid      TEXT    NOT NULL,
-                    winner_name      TEXT    NOT NULL,
-                    loser_uuid       TEXT    NOT NULL,
-                    loser_name       TEXT    NOT NULL,
-                    is_draw          INTEGER NOT NULL DEFAULT 0,
-                    duration_s       INTEGER NOT NULL DEFAULT 0,
-                    winner_mp        INTEGER NOT NULL DEFAULT 0,
-                    loser_mp         INTEGER NOT NULL DEFAULT 0,
-                    winner_elo_delta INTEGER NOT NULL DEFAULT 0,
-                    loser_elo_delta  INTEGER NOT NULL DEFAULT 0,
-                    peak_dmg         REAL    NOT NULL DEFAULT 0,
-                    timestamp        INTEGER NOT NULL
-                )
-                """);
-            s.execute("CREATE INDEX IF NOT EXISTS idx_duel_winner ON duel_history(winner_uuid, timestamp DESC)");
-            s.execute("CREATE INDEX IF NOT EXISTS idx_duel_loser  ON duel_history(loser_uuid,  timestamp DESC)");
-        }
+        boolean sqlite = DatabaseSchema.isSQLite(conn);
+        String sql = sqlite ? """
+            CREATE TABLE IF NOT EXISTS duel_history (
+                id INTEGER PRIMARY KEY AUTOINCREMENT, winner_uuid TEXT NOT NULL, winner_name TEXT NOT NULL,
+                loser_uuid TEXT NOT NULL, loser_name TEXT NOT NULL, is_draw INTEGER NOT NULL DEFAULT 0,
+                duration_s INTEGER NOT NULL DEFAULT 0, winner_mp INTEGER NOT NULL DEFAULT 0,
+                loser_mp INTEGER NOT NULL DEFAULT 0, winner_elo_delta INTEGER NOT NULL DEFAULT 0,
+                loser_elo_delta INTEGER NOT NULL DEFAULT 0, peak_dmg REAL NOT NULL DEFAULT 0,
+                timestamp INTEGER NOT NULL
+            )
+            """ : """
+            CREATE TABLE IF NOT EXISTS duel_history (
+                id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY, winner_uuid VARCHAR(36) NOT NULL,
+                winner_name VARCHAR(64) NOT NULL, loser_uuid VARCHAR(36) NOT NULL,
+                loser_name VARCHAR(64) NOT NULL, is_draw INT NOT NULL DEFAULT 0,
+                duration_s INT NOT NULL DEFAULT 0, winner_mp INT NOT NULL DEFAULT 0,
+                loser_mp INT NOT NULL DEFAULT 0, winner_elo_delta INT NOT NULL DEFAULT 0,
+                loser_elo_delta INT NOT NULL DEFAULT 0, peak_dmg DOUBLE NOT NULL DEFAULT 0,
+                timestamp BIGINT NOT NULL
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+            """;
+        try (Statement s = conn.createStatement()) { s.execute(sql); }
+        DatabaseSchema.createIndexIfMissing(conn, "idx_duel_winner", "duel_history", "winner_uuid, timestamp DESC");
+        DatabaseSchema.createIndexIfMissing(conn, "idx_duel_loser", "duel_history", "loser_uuid, timestamp DESC");
     }
 
     public static void record(String winnerUuid, String winnerName,

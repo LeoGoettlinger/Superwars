@@ -29,20 +29,22 @@ public class MpTransactionTable {
     private static final int MAX_HISTORY_PER_PLAYER = 200;
 
     public static void createTable(Connection conn) throws SQLException {
-        try (Statement s = conn.createStatement()) {
-            s.execute("""
-                CREATE TABLE IF NOT EXISTS mp_transactions (
-                    id        INTEGER PRIMARY KEY AUTOINCREMENT,
-                    uuid      TEXT    NOT NULL,
-                    source    TEXT    NOT NULL,
-                    amount    INTEGER NOT NULL,
-                    balance   INTEGER NOT NULL,
-                    detail    TEXT    NOT NULL DEFAULT '',
-                    timestamp INTEGER NOT NULL
-                )
-                """);
-            s.execute("CREATE INDEX IF NOT EXISTS idx_mp_tx_uuid ON mp_transactions(uuid, timestamp DESC)");
-        }
+        boolean sqlite = DatabaseSchema.isSQLite(conn);
+        String sql = sqlite ? """
+            CREATE TABLE IF NOT EXISTS mp_transactions (
+                id INTEGER PRIMARY KEY AUTOINCREMENT, uuid TEXT NOT NULL,
+                source TEXT NOT NULL, amount INTEGER NOT NULL, balance INTEGER NOT NULL,
+                detail TEXT NOT NULL DEFAULT '', timestamp INTEGER NOT NULL
+            )
+            """ : """
+            CREATE TABLE IF NOT EXISTS mp_transactions (
+                id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY, uuid VARCHAR(36) NOT NULL,
+                source VARCHAR(32) NOT NULL, amount INT NOT NULL, balance INT NOT NULL,
+                detail TEXT NOT NULL, timestamp BIGINT NOT NULL
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+            """;
+        try (Statement s = conn.createStatement()) { s.execute(sql); }
+        DatabaseSchema.createIndexIfMissing(conn, "idx_mp_tx_uuid", "mp_transactions", "uuid, timestamp DESC");
     }
 
     public static void record(String uuid, MpTransactionLog.Source source, int amount, int balance, String detail) {
@@ -60,9 +62,13 @@ public class MpTransactionTable {
                 ps.executeUpdate();
 
                 // Prune old rows if over limit
-                try (PreparedStatement del = SuperwarsDatabase.get().prepareStatement(
-                        "DELETE FROM mp_transactions WHERE uuid=? AND id NOT IN " +
-                        "(SELECT id FROM mp_transactions WHERE uuid=? ORDER BY timestamp DESC LIMIT ?)")) {
+                String pruneSql = SuperwarsDatabase.isSQLiteBackend()
+                    ? "DELETE FROM mp_transactions WHERE uuid=? AND id NOT IN "
+                        + "(SELECT id FROM mp_transactions WHERE uuid=? ORDER BY timestamp DESC LIMIT ?)"
+                    : "DELETE FROM mp_transactions WHERE uuid=? AND id NOT IN "
+                        + "(SELECT id FROM (SELECT id FROM mp_transactions WHERE uuid=? "
+                        + "ORDER BY timestamp DESC LIMIT ?) recent_transactions)";
+                try (PreparedStatement del = SuperwarsDatabase.get().prepareStatement(pruneSql)) {
                     del.setString(1, uuid);
                     del.setString(2, uuid);
                     del.setInt(3, MAX_HISTORY_PER_PLAYER);

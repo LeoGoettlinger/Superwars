@@ -8,18 +8,20 @@ import java.sql.*;
 public class ServerEventLogTable {
 
     public static void createTable(Connection conn) throws SQLException {
-        try (Statement s = conn.createStatement()) {
-            s.execute("""
-                CREATE TABLE IF NOT EXISTS server_event_log (
-                    id         INTEGER PRIMARY KEY AUTOINCREMENT,
-                    event_type TEXT    NOT NULL,
-                    started_by TEXT    NOT NULL,
-                    duration_m INTEGER NOT NULL,
-                    start_ts   INTEGER NOT NULL,
-                    end_ts     INTEGER NOT NULL DEFAULT 0
-                )
-                """);
-        }
+        String sql = DatabaseSchema.isSQLite(conn) ? """
+            CREATE TABLE IF NOT EXISTS server_event_log (
+                id INTEGER PRIMARY KEY AUTOINCREMENT, event_type TEXT NOT NULL,
+                started_by TEXT NOT NULL, duration_m INTEGER NOT NULL,
+                start_ts INTEGER NOT NULL, end_ts INTEGER NOT NULL DEFAULT 0
+            )
+            """ : """
+            CREATE TABLE IF NOT EXISTS server_event_log (
+                id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY, event_type VARCHAR(64) NOT NULL,
+                started_by VARCHAR(128) NOT NULL, duration_m INT NOT NULL,
+                start_ts BIGINT NOT NULL, end_ts BIGINT NOT NULL DEFAULT 0
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+            """;
+        try (Statement s = conn.createStatement()) { s.execute(sql); }
     }
 
     public static void logStart(String eventType, String startedBy, int durationMinutes) {

@@ -95,16 +95,30 @@ public class SuperwarsDatabase {
             }
         }
 
-        // Create all tables
+        // Create and verify the complete schema before declaring the database usable.
+        Connection schemaConnection = null;
         try {
-            PlayerStatsTable.createTable(get());
-            MpTransactionTable.createTable(get());
-            DuelHistoryTable.createTable(get());
-            QuestLogTable.createTable(get());
-            AbilityUsageTable.createTable(get());
-            ServerEventLogTable.createTable(get());
+            schemaConnection = provider.getConnection();
+            PlayerStatsTable.createTable(schemaConnection);
+            MpTransactionTable.createTable(schemaConnection);
+            DuelHistoryTable.createTable(schemaConnection);
+            QuestLogTable.createTable(schemaConnection);
+            AbilityUsageTable.createTable(schemaConnection);
+            ServerEventLogTable.createTable(schemaConnection);
+            DatabaseSchema.verifyRequiredColumns(schemaConnection);
+            DatabaseSchema.verifyCoreStatements(schemaConnection);
+            SuperwarsMain.LOGGER.info("[DB] All six database tables, columns, and SQL smoke checks verified.");
         } catch (Exception e) {
-            SuperwarsMain.LOGGER.error("[DB] Failed to create tables: {}", e.getMessage());
+            SuperwarsMain.LOGGER.error("[DB] Database schema initialization failed; disabling database: {}", e.getMessage(), e);
+            provider.close();
+            provider = null;
+            return;
+        } finally {
+            // SQLiteProvider exposes one shared connection and owns its lifetime.
+            if (schemaConnection != null && provider != null && !(provider instanceof SQLiteProvider)) {
+                try { schemaConnection.close(); }
+                catch (SQLException e) { SuperwarsMain.LOGGER.warn("[DB] Could not return schema connection: {}", e.getMessage()); }
+            }
         }
 
         // Connect Redis (if enabled and SQL backend is multi-server capable)
@@ -192,6 +206,7 @@ public class SuperwarsDatabase {
     }
 
     public static boolean isReady()                { return provider != null && provider.isReady(); }
+    public static boolean isSQLiteBackend()         { return provider == null || provider.getDialect() == DatabaseProvider.SqlDialect.SQLITE; }
     public static boolean isRedisReady()            { return redisStarted && RedisSyncManager.isReady(); }
     public static DatabaseProvider getProvider()   { return provider; }
     public static Path getDefaultDbPath()          { return defaultDbPath; }

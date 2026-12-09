@@ -52,46 +52,49 @@ public class PlayerStatsTable {
     // ── Table creation ────────────────────────────────────────────────────
 
     public static void createTable(Connection conn) throws SQLException {
-        String sql = """
+        boolean sqlite = DatabaseSchema.isSQLite(conn);
+        String sql = sqlite ? """
             CREATE TABLE IF NOT EXISTS player_stats (
-                uuid          TEXT    PRIMARY KEY,
-                username      TEXT    NOT NULL DEFAULT '',
-                first_seen    INTEGER NOT NULL DEFAULT 0,
-                last_seen     INTEGER NOT NULL DEFAULT 0,
-                playtime_s    INTEGER NOT NULL DEFAULT 0,
-                quirk_id      TEXT    NOT NULL DEFAULT '',
-                quirk_level   INTEGER NOT NULL DEFAULT 1,
-                magic_points  INTEGER NOT NULL DEFAULT 0,
-                quests_done   INTEGER NOT NULL DEFAULT 0,
-                streak_best   INTEGER NOT NULL DEFAULT 0,
-                mp_earned     INTEGER NOT NULL DEFAULT 0,
-                mp_spent      INTEGER NOT NULL DEFAULT 0,
-                ability_uses  INTEGER NOT NULL DEFAULT 0,
-                kills         INTEGER NOT NULL DEFAULT 0,
-                boss_kills    INTEGER NOT NULL DEFAULT 0,
-                total_dmg     REAL    NOT NULL DEFAULT 0,
-                peak_dmg      REAL    NOT NULL DEFAULT 0,
-                duel_wins     INTEGER NOT NULL DEFAULT 0,
-                duel_losses   INTEGER NOT NULL DEFAULT 0,
-                duel_draws    INTEGER NOT NULL DEFAULT 0,
-                duel_elo      INTEGER NOT NULL DEFAULT 1000,
-                duel_streak   INTEGER NOT NULL DEFAULT 0,
-                duel_best     INTEGER NOT NULL DEFAULT 0,
-                domains_used  INTEGER NOT NULL DEFAULT 0,
-                quirk_assigns INTEGER NOT NULL DEFAULT 0,
-                mana_max      REAL    NOT NULL DEFAULT 100,
-                mana_pool_lv  INTEGER NOT NULL DEFAULT 0,
-                ua_unlocked   INTEGER NOT NULL DEFAULT 0
+                uuid TEXT PRIMARY KEY, username TEXT NOT NULL DEFAULT '',
+                first_seen INTEGER NOT NULL DEFAULT 0, last_seen INTEGER NOT NULL DEFAULT 0,
+                playtime_s INTEGER NOT NULL DEFAULT 0, quirk_id TEXT NOT NULL DEFAULT '',
+                quirk_level INTEGER NOT NULL DEFAULT 1, magic_points INTEGER NOT NULL DEFAULT 0,
+                quests_done INTEGER NOT NULL DEFAULT 0, streak_best INTEGER NOT NULL DEFAULT 0,
+                mp_earned INTEGER NOT NULL DEFAULT 0, mp_spent INTEGER NOT NULL DEFAULT 0,
+                ability_uses INTEGER NOT NULL DEFAULT 0, kills INTEGER NOT NULL DEFAULT 0,
+                boss_kills INTEGER NOT NULL DEFAULT 0, total_dmg REAL NOT NULL DEFAULT 0,
+                peak_dmg REAL NOT NULL DEFAULT 0, duel_wins INTEGER NOT NULL DEFAULT 0,
+                duel_losses INTEGER NOT NULL DEFAULT 0, duel_draws INTEGER NOT NULL DEFAULT 0,
+                duel_elo INTEGER NOT NULL DEFAULT 1000, duel_streak INTEGER NOT NULL DEFAULT 0,
+                duel_best INTEGER NOT NULL DEFAULT 0, domains_used INTEGER NOT NULL DEFAULT 0,
+                quirk_assigns INTEGER NOT NULL DEFAULT 0, mana_max REAL NOT NULL DEFAULT 100,
+                mana_pool_lv INTEGER NOT NULL DEFAULT 0, ua_unlocked INTEGER NOT NULL DEFAULT 0
             )
+            """ : """
+            CREATE TABLE IF NOT EXISTS player_stats (
+                uuid VARCHAR(36) PRIMARY KEY, username VARCHAR(64) NOT NULL DEFAULT '',
+                first_seen BIGINT NOT NULL DEFAULT 0, last_seen BIGINT NOT NULL DEFAULT 0,
+                playtime_s BIGINT NOT NULL DEFAULT 0, quirk_id VARCHAR(128) NOT NULL DEFAULT '',
+                quirk_level INT NOT NULL DEFAULT 1, magic_points INT NOT NULL DEFAULT 0,
+                quests_done INT NOT NULL DEFAULT 0, streak_best INT NOT NULL DEFAULT 0,
+                mp_earned INT NOT NULL DEFAULT 0, mp_spent INT NOT NULL DEFAULT 0,
+                ability_uses INT NOT NULL DEFAULT 0, kills INT NOT NULL DEFAULT 0,
+                boss_kills INT NOT NULL DEFAULT 0, total_dmg DOUBLE NOT NULL DEFAULT 0,
+                peak_dmg DOUBLE NOT NULL DEFAULT 0, duel_wins INT NOT NULL DEFAULT 0,
+                duel_losses INT NOT NULL DEFAULT 0, duel_draws INT NOT NULL DEFAULT 0,
+                duel_elo INT NOT NULL DEFAULT 1000, duel_streak INT NOT NULL DEFAULT 0,
+                duel_best INT NOT NULL DEFAULT 0, domains_used INT NOT NULL DEFAULT 0,
+                quirk_assigns INT NOT NULL DEFAULT 0, mana_max DOUBLE NOT NULL DEFAULT 100,
+                mana_pool_lv INT NOT NULL DEFAULT 0, ua_unlocked INT NOT NULL DEFAULT 0
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
             """;
         try (Statement s = conn.createStatement()) {
             s.execute(sql);
-            // Index for leaderboard queries
-            s.execute("CREATE INDEX IF NOT EXISTS idx_mp ON player_stats(magic_points DESC)");
-            s.execute("CREATE INDEX IF NOT EXISTS idx_elo ON player_stats(duel_elo DESC)");
-            s.execute("CREATE INDEX IF NOT EXISTS idx_kills ON player_stats(kills DESC)");
-            s.execute("CREATE INDEX IF NOT EXISTS idx_quests ON player_stats(quests_done DESC)");
         }
+        DatabaseSchema.createIndexIfMissing(conn, "idx_mp", "player_stats", "magic_points DESC");
+        DatabaseSchema.createIndexIfMissing(conn, "idx_elo", "player_stats", "duel_elo DESC");
+        DatabaseSchema.createIndexIfMissing(conn, "idx_kills", "player_stats", "kills DESC");
+        DatabaseSchema.createIndexIfMissing(conn, "idx_quests", "player_stats", "quests_done DESC");
     }
 
     // ── Upsert (insert or update) ─────────────────────────────────────────
@@ -102,15 +105,7 @@ public class PlayerStatsTable {
      */
     public static void upsert(PlayerStatsRow row) {
         if (!SuperwarsDatabase.isReady()) return;
-        String sql = """
-            INSERT INTO player_stats (
-                uuid, username, first_seen, last_seen, playtime_s,
-                quirk_id, quirk_level, magic_points,
-                quests_done, streak_best, mp_earned, mp_spent,
-                ability_uses, kills, boss_kills, total_dmg, peak_dmg,
-                duel_wins, duel_losses, duel_draws, duel_elo, duel_streak, duel_best,
-                domains_used, quirk_assigns, mana_max, mana_pool_lv, ua_unlocked
-            ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+        String updateClause = SuperwarsDatabase.isSQLiteBackend() ? """
             ON CONFLICT(uuid) DO UPDATE SET
                 username=excluded.username, last_seen=excluded.last_seen,
                 playtime_s=excluded.playtime_s, quirk_id=excluded.quirk_id,
@@ -125,7 +120,32 @@ public class PlayerStatsTable {
                 duel_best=excluded.duel_best, domains_used=excluded.domains_used,
                 quirk_assigns=excluded.quirk_assigns, mana_max=excluded.mana_max,
                 mana_pool_lv=excluded.mana_pool_lv, ua_unlocked=excluded.ua_unlocked
+            """ : """
+            ON DUPLICATE KEY UPDATE
+                username=VALUES(username), last_seen=VALUES(last_seen),
+                playtime_s=VALUES(playtime_s), quirk_id=VALUES(quirk_id),
+                quirk_level=VALUES(quirk_level), magic_points=VALUES(magic_points),
+                quests_done=VALUES(quests_done), streak_best=VALUES(streak_best),
+                mp_earned=VALUES(mp_earned), mp_spent=VALUES(mp_spent),
+                ability_uses=VALUES(ability_uses), kills=VALUES(kills),
+                boss_kills=VALUES(boss_kills), total_dmg=VALUES(total_dmg),
+                peak_dmg=VALUES(peak_dmg), duel_wins=VALUES(duel_wins),
+                duel_losses=VALUES(duel_losses), duel_draws=VALUES(duel_draws),
+                duel_elo=VALUES(duel_elo), duel_streak=VALUES(duel_streak),
+                duel_best=VALUES(duel_best), domains_used=VALUES(domains_used),
+                quirk_assigns=VALUES(quirk_assigns), mana_max=VALUES(mana_max),
+                mana_pool_lv=VALUES(mana_pool_lv), ua_unlocked=VALUES(ua_unlocked)
             """;
+        String sql = """
+            INSERT INTO player_stats (
+                uuid, username, first_seen, last_seen, playtime_s,
+                quirk_id, quirk_level, magic_points,
+                quests_done, streak_best, mp_earned, mp_spent,
+                ability_uses, kills, boss_kills, total_dmg, peak_dmg,
+                duel_wins, duel_losses, duel_draws, duel_elo, duel_streak, duel_best,
+                domains_used, quirk_assigns, mana_max, mana_pool_lv, ua_unlocked
+            ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+            """ + updateClause;
         try (PreparedStatement ps = SuperwarsDatabase.get().prepareStatement(sql)) {
             ps.setString(1,  row.uuid);
             ps.setString(2,  row.username);
@@ -177,8 +197,11 @@ public class PlayerStatsTable {
 
     public static void updatePeak(String uuid, String column, double newValue) {
         if (!SuperwarsDatabase.isReady()) return;
+        String maxExpression = SuperwarsDatabase.isSQLiteBackend()
+            ? "MAX(" + column + ", ?)"
+            : "GREATEST(" + column + ", ?)";
         try (PreparedStatement ps = SuperwarsDatabase.get().prepareStatement(
-                "UPDATE player_stats SET " + column + " = MAX(" + column + ", ?) WHERE uuid = ?")) {
+                "UPDATE player_stats SET " + column + " = " + maxExpression + " WHERE uuid = ?")) {
             ps.setDouble(1, newValue);
             ps.setString(2, uuid);
             ps.executeUpdate();
@@ -292,8 +315,10 @@ public class PlayerStatsTable {
 
     public static void ensureExists(String uuid, String username) {
         if (!SuperwarsDatabase.isReady()) return;
-        try (PreparedStatement ps = SuperwarsDatabase.get().prepareStatement(
-                "INSERT OR IGNORE INTO player_stats (uuid, username, first_seen, last_seen) VALUES (?,?,?,?)")) {
+        String insert = SuperwarsDatabase.isSQLiteBackend()
+            ? "INSERT OR IGNORE INTO player_stats (uuid, username, first_seen, last_seen) VALUES (?,?,?,?)"
+            : "INSERT IGNORE INTO player_stats (uuid, username, first_seen, last_seen) VALUES (?,?,?,?)";
+        try (PreparedStatement ps = SuperwarsDatabase.get().prepareStatement(insert)) {
             long now = System.currentTimeMillis();
             ps.setString(1, uuid);
             ps.setString(2, username);

@@ -131,6 +131,7 @@ def main() -> int:
             )
             wait_for_log(process, "Done (", STARTUP_TIMEOUT)
             wait_for_log(process, "Registered 52 Quirks.", 30)
+            wait_for_log(process, "[DB] All six database tables, columns, and SQL smoke checks verified.", 30)
             wait_for_log(process, "[DB] SQLite database ready.", 30)
             wait_for_log(process, "SUPERWARS V3 READY", 30)
             rcon = connect_rcon(process, password)
@@ -205,8 +206,8 @@ def main() -> int:
         if "Redis sync: NO." not in final_log:
             raise RuntimeError("Integration server did not confirm Redis-disabled startup")
         result = (
-            "PASS: Redis-disabled SQLite startup, 52-Quirk registry, mod commands, "
-            "training-dummy/shadow-clone/cannon spawning, database integrity, "
+            "PASS: Redis-disabled SQLite startup, cross-dialect schema/DML smoke checks, "
+            "52-Quirk registry, mod commands, training-dummy/shadow-clone/cannon spawning, database integrity, "
             "and clean persistence shutdown"
         )
         print(result)
@@ -216,7 +217,7 @@ def main() -> int:
                 summary.write(
                     "## Dedicated server integration\n"
                     "- Startup and all 52 Quirks registered\n"
-                    "- SQLite commands and schema; `PRAGMA integrity_check` passed\n"
+                    "- SQLite schema metadata and rolled-back SQL smoke checks; `PRAGMA integrity_check` passed\n"
                     "- Event, Quirk list, training list, and config reload commands\n"
                     "- Training dummy, shadow clone, and cannon summon commands\n"
                     "- Clean shutdown and persistence callback\n\n"

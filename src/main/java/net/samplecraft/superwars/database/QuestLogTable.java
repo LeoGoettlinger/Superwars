@@ -8,20 +8,22 @@ import java.sql.*;
 public class QuestLogTable {
 
     public static void createTable(Connection conn) throws SQLException {
-        try (Statement s = conn.createStatement()) {
-            s.execute("""
-                CREATE TABLE IF NOT EXISTS quest_log (
-                    id        INTEGER PRIMARY KEY AUTOINCREMENT,
-                    uuid      TEXT    NOT NULL,
-                    quest_id  TEXT    NOT NULL,
-                    quest_name TEXT   NOT NULL,
-                    mp_reward INTEGER NOT NULL,
-                    is_weekly INTEGER NOT NULL DEFAULT 0,
-                    timestamp INTEGER NOT NULL
-                )
-                """);
-            s.execute("CREATE INDEX IF NOT EXISTS idx_ql_uuid ON quest_log(uuid, timestamp DESC)");
-        }
+        boolean sqlite = DatabaseSchema.isSQLite(conn);
+        String sql = sqlite ? """
+            CREATE TABLE IF NOT EXISTS quest_log (
+                id INTEGER PRIMARY KEY AUTOINCREMENT, uuid TEXT NOT NULL, quest_id TEXT NOT NULL,
+                quest_name TEXT NOT NULL, mp_reward INTEGER NOT NULL, is_weekly INTEGER NOT NULL DEFAULT 0,
+                timestamp INTEGER NOT NULL
+            )
+            """ : """
+            CREATE TABLE IF NOT EXISTS quest_log (
+                id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY, uuid VARCHAR(36) NOT NULL,
+                quest_id VARCHAR(128) NOT NULL, quest_name VARCHAR(255) NOT NULL,
+                mp_reward INT NOT NULL, is_weekly INT NOT NULL DEFAULT 0, timestamp BIGINT NOT NULL
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+            """;
+        try (Statement s = conn.createStatement()) { s.execute(sql); }
+        DatabaseSchema.createIndexIfMissing(conn, "idx_ql_uuid", "quest_log", "uuid, timestamp DESC");
     }
 
     public static void record(String uuid, String questId, String questName, int mpReward, boolean isWeekly) {

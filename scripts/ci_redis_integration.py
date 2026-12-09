@@ -99,6 +99,7 @@ def main() -> int:
                 stderr=subprocess.STDOUT,
             )
             wait_for_log(process, "[DB] MySQL connected:", STARTUP_TIMEOUT)
+            wait_for_log(process, "[DB] All six database tables, columns, and SQL smoke checks verified.", 60)
             wait_for_log(process, "[Redis] Connected to 127.0.0.1:6379 (db 0)", 60)
             wait_for_log(
                 process,
