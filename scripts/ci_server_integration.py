@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import re
 import secrets
 import socket
 import sqlite3
@@ -173,16 +174,23 @@ def main() -> int:
                 raise RuntimeError(f"Gradle/server exited with status {process.returncode}")
             wait_for_log(process, "All data saved and state cleared.", 30)
 
-        # Inspect the on-disk database after shutdown, not merely its startup log line.
+        # Inspect the on-disk database after shutdown, then reopen the same world
+        # and verify schema creation is idempotent and persisted rows remain visible.
         db_path = RUN_DIR / "world" / "data" / "superwars.db"
         if not db_path.is_file():
             raise AssertionError(f"SQLite database file was not created: {db_path}")
+        probe_uuid = "ci-reopen-persistence-probe"
         with sqlite3.connect(db_path) as connection:
             integrity = connection.execute("PRAGMA integrity_check").fetchone()
             if integrity != ("ok",):
                 raise AssertionError(f"SQLite integrity check failed: {integrity!r}")
             tables = {row[0] for row in connection.execute(
                 "SELECT name FROM sqlite_master WHERE type='table'")}
+            connection.execute(
+                "INSERT INTO player_stats (uuid, username, first_seen, last_seen) VALUES (?, ?, ?, ?)",
+                (probe_uuid, "ci_reopen_probe", 1, 1),
+            )
+            connection.commit()
         expected_tables = {
             "player_stats", "mp_transactions", "duel_history", "quest_log",
             "ability_usage", "server_event_log",
@@ -191,7 +199,50 @@ def main() -> int:
         if missing_tables:
             raise AssertionError(f"SQLite schema is missing tables: {sorted(missing_tables)}")
 
-        final_log = log_text()
+        first_run_log = log_text()
+        LOG_PATH.unlink(missing_ok=True)
+        with LOG_PATH.open("wb") as log:
+            process = subprocess.Popen(
+                ["./gradlew", "--no-daemon", "runServer", "--console=plain"],
+                cwd=ROOT,
+                stdin=subprocess.DEVNULL,
+                stdout=log,
+                stderr=subprocess.STDOUT,
+            )
+            wait_for_log(process, "Done (", STARTUP_TIMEOUT)
+            wait_for_log(process, "[DB] All six database tables, columns, and SQL smoke checks verified.", 30)
+            wait_for_log(process, "[DB] SQLite database ready.", 30)
+            wait_for_log(process, "SUPERWARS V3 READY", 30)
+            rcon = connect_rcon(process, password)
+            for _ in range(8):
+                reopened_status = re.sub(r"§.", "", rcon.command("superwars db"))
+                if not re.search(r"Players:\s*1", reopened_status):
+                    raise AssertionError(
+                        "Persisted player row was not visible after reopening the world: "
+                        f"{reopened_status!r}"
+                    )
+            try:
+                rcon.command("stop")
+            except (ConnectionError, OSError):
+                pass
+            rcon.close()
+            rcon = None
+            process.wait(timeout=STOP_TIMEOUT)
+            if process.returncode != 0:
+                raise RuntimeError(f"Reopened Minecraft server exited with status {process.returncode}")
+            wait_for_log(process, "All data saved and state cleared.", 30)
+
+        with sqlite3.connect(db_path) as connection:
+            integrity = connection.execute("PRAGMA integrity_check").fetchone()
+            if integrity != ("ok",):
+                raise AssertionError(f"SQLite integrity check failed after reopen: {integrity!r}")
+            persisted = connection.execute(
+                "SELECT username FROM player_stats WHERE uuid=?", (probe_uuid,)
+            ).fetchone()
+            if persisted != ("ci_reopen_probe",):
+                raise AssertionError(f"Persistence probe row changed or disappeared: {persisted!r}")
+
+        final_log = first_run_log + "\n" + log_text()
         forbidden = (
             "InvalidInjectionException",
             "Critical injection failure",
@@ -208,7 +259,7 @@ def main() -> int:
         result = (
             "PASS: Redis-disabled SQLite startup, cross-dialect schema/DML smoke checks, "
             "52-Quirk registry, mod commands, training-dummy/shadow-clone/cannon spawning, database integrity, "
-            "and clean persistence shutdown"
+            "clean persistence shutdown, and same-world close/reopen persistence"
         )
         print(result)
         summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
@@ -220,7 +271,8 @@ def main() -> int:
                     "- SQLite schema metadata and rolled-back SQL smoke checks; `PRAGMA integrity_check` passed\n"
                     "- Event, Quirk list, training list, and config reload commands\n"
                     "- Training dummy, shadow clone, and cannon summon commands\n"
-                    "- Clean shutdown and persistence callback\n\n"
+                    "- Clean shutdown and persistence callback\n"
+                    "- Same-world server close/reopen, idempotent schema setup, and persisted-row visibility\n\n"
                 )
         return 0
     except Exception as exc:
