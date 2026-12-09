@@ -36,6 +36,20 @@ jobs:
           --health-interval=5s
           --health-timeout=3s
           --health-retries=10
+      mariadb:
+        image: mariadb:11.4
+        env:
+          MARIADB_ROOT_PASSWORD: ci_root_password
+          MARIADB_DATABASE: superwars
+          MARIADB_USER: superwars_user
+          MARIADB_PASSWORD: ci_test_password
+        ports:
+          - 3307:3306
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=10
     steps:
       - name: Check out source
         uses: actions/checkout@v5
@@ -64,6 +78,15 @@ jobs:
         run: python3 scripts/ci_server_integration.py
 
       - name: Smoke test Redis-enabled MySQL integration
+        env:
+          SUPERWARS_DB_TYPE: mysql
+          SUPERWARS_DB_PORT: 3306
+        run: python3 scripts/ci_redis_integration.py
+
+      - name: Smoke test Redis-enabled MariaDB integration
+        env:
+          SUPERWARS_DB_TYPE: mariadb
+          SUPERWARS_DB_PORT: 3307
         run: python3 scripts/ci_redis_integration.py
 
       - name: Report server smoke failure

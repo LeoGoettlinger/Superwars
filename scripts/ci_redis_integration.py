@@ -17,6 +17,11 @@ ROOT = Path(__file__).resolve().parents[1]
 LOG_PATH = ROOT / "redis-integration.log"
 STARTUP_TIMEOUT = 180
 STOP_TIMEOUT = 45
+DB_TYPE = os.environ.get("SUPERWARS_DB_TYPE", "mysql").lower()
+DB_PORT = int(os.environ.get("SUPERWARS_DB_PORT", "3306"))
+DB_NAME = {"mysql": "MySQL", "mariadb": "MariaDB"}.get(DB_TYPE)
+if DB_NAME is None:
+    raise ValueError(f"Unsupported CI database type: {DB_TYPE}")
 
 
 def log_text() -> str:
@@ -42,7 +47,7 @@ def configure_test_server(password: str) -> None:
     RUN_DIR.mkdir(exist_ok=True)
     (RUN_DIR / "eula.txt").write_text("eula=true\n", encoding="utf-8")
     (RUN_DIR / "server.properties").write_text(
-        "motd=Superwars Redis CI integration test\n"
+        f"motd=Superwars {DB_NAME} + Redis CI integration test\n"
         "online-mode=false\n"
         "server-port=25565\n"
         "server-ip=\n"
@@ -58,9 +63,9 @@ def configure_test_server(password: str) -> None:
     # write both candidate config roots so the test always exercises this mode.
     config_dirs = (RUN_DIR / "config" / "superwars", ROOT / "config" / "superwars")
     database = {
-        "type": "mysql",
+        "type": DB_TYPE,
         "host": "127.0.0.1",
-        "port": 3306,
+        "port": DB_PORT,
         "database": "superwars",
         "username": "superwars_user",
         "password": "ci_test_password",
@@ -98,12 +103,12 @@ def main() -> int:
                 stdout=log,
                 stderr=subprocess.STDOUT,
             )
-            wait_for_log(process, "[DB] MySQL connected:", STARTUP_TIMEOUT)
+            wait_for_log(process, f"[DB] {DB_NAME} connected:", STARTUP_TIMEOUT)
             wait_for_log(process, "[DB] All six database tables, columns, and SQL smoke checks verified.", 60)
             wait_for_log(process, "[Redis] Connected to 127.0.0.1:6379 (db 0)", 60)
             wait_for_log(
                 process,
-                "[DB] MySQL database ready. Cross-server: YES. Redis sync: YES.",
+                f"[DB] {DB_NAME} database ready. Cross-server: YES. Redis sync: YES.",
                 60,
             )
             wait_for_log(process, "SUPERWARS V3 READY", 30)
@@ -115,7 +120,7 @@ def main() -> int:
             for _ in range(16):
                 status = re.sub(r"§.", "", rcon.command("superwars db"))
                 if not re.search(r"Cross-server:\s*Yes", status) or not re.search(r"Redis sync:\s*Active", status):
-                    raise AssertionError(f"Database status did not confirm active MySQL + Redis: {status!r}")
+                    raise AssertionError(f"Database status did not confirm active {DB_NAME} + Redis: {status!r}")
                 if not re.search(r"Ready:\s*✓", status):
                     raise AssertionError(f"Database stopped reporting ready during repeated reads: {status!r}")
 
@@ -141,14 +146,14 @@ def main() -> int:
             if process.returncode != 0:
                 raise RuntimeError(f"Minecraft exited with status {process.returncode}")
 
-        result = "PASS: MySQL connected, Redis pool created, Redis ping/subscriber started, and clean shutdown"
+        result = f"PASS: {DB_NAME} connected, Redis pool created, Redis ping/subscriber started, and clean shutdown"
         print(result)
         summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
         if summary_path:
             with open(summary_path, "a", encoding="utf-8") as summary:
                 summary.write(
-                    "## Redis-enabled integration\n"
-                    "- MySQL and Redis service connections established\n"
+                    f"## Redis-enabled {DB_NAME} integration\n"
+                    f"- {DB_NAME} and Redis service connections established\n"
                     "- Jedis pool initialized; Redis ping and subscriber startup succeeded\n"
                     "- `/superwars db` reported MySQL and Redis active\n"
                     "- Clean shutdown completed\n\n"
