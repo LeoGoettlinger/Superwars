@@ -251,13 +251,13 @@ public class PlayerStatsTable {
     /** Get rank of a player by a column (1-based). */
     public static int getRank(String uuid, String column) {
         if (!SuperwarsDatabase.isReady()) return -1;
-        String sql = "SELECT COUNT(*)+1 AS rank FROM player_stats WHERE " + column + " > " +
+        String sql = "SELECT COUNT(*)+1 AS player_rank FROM player_stats WHERE " + column + " > " +
             "(SELECT " + column + " FROM player_stats WHERE uuid=?)";
         try (Connection conn = SuperwarsDatabase.get();
              PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setString(1, uuid);
             try (ResultSet rs = ps.executeQuery()) {
-                if (rs.next()) return rs.getInt("rank");
+                if (rs.next()) return rs.getInt("player_rank");
             }
         } catch (SQLException e) {
             SuperwarsMain.LOGGER.warn("[DB] Rank query failed: {}", e.getMessage());

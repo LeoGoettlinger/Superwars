@@ -82,6 +82,16 @@ public final class DatabaseSchema {
                     }
                 }
             }
+            try (PreparedStatement rank = connection.prepareStatement(
+                    "SELECT COUNT(*)+1 AS player_rank FROM player_stats WHERE magic_points > "
+                        + "(SELECT magic_points FROM player_stats WHERE uuid=?)")) {
+                rank.setString(1, uuid);
+                try (ResultSet row = rank.executeQuery()) {
+                    if (!row.next() || row.getInt("player_rank") < 1) {
+                        throw new SQLException("Player rank query check failed");
+                    }
+                }
+            }
             String peak = sqlite ? "MAX(peak_dmg, ?)" : "GREATEST(peak_dmg, ?)";
             try (PreparedStatement update = connection.prepareStatement(
                     "UPDATE player_stats SET peak_dmg=" + peak + " WHERE uuid=?")) {
