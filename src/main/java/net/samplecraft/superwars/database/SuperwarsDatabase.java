@@ -51,17 +51,16 @@ public class SuperwarsDatabase {
     // Do not resolve/load the optional Redis implementation in local/SQLite mode.
     private static boolean redisStarted;
 
-    // Async executor for non-critical writes
-    private static final ScheduledExecutorService ASYNC =
-        Executors.newSingleThreadScheduledExecutor(r -> {
-            Thread t = new Thread(r, "SuperwarsDB-Async");
-            t.setDaemon(true);
-            return t;
-        });
+    // Recreated for each integrated-world lifecycle; the Minecraft client JVM
+    // stays alive when a singleplayer world is closed.
+    private static final RestartableExecutor ASYNC = new RestartableExecutor("SuperwarsDB-Async");
+    private static volatile boolean databaseClosing = true;
 
     // ── Lifecycle ─────────────────────────────────────────────────────────
 
     public static void init(MinecraftServer server) {
+        databaseClosing = false;
+        ASYNC.get();
         defaultDbPath = server.getWorldPath(net.minecraft.world.level.storage.LevelResource.ROOT)
             .resolve("data").resolve("superwars.db");
 
@@ -138,7 +137,7 @@ public class SuperwarsDatabase {
 
         // Schedule WAL checkpoint (SQLite only)
         if (provider instanceof SQLiteProvider) {
-            ASYNC.scheduleAtFixedRate(() -> {
+            ASYNC.get().scheduleAtFixedRate(() -> {
                 try (Connection conn = get(); Statement s = conn.createStatement()) {
                     s.execute("PRAGMA wal_checkpoint(PASSIVE)");
                 } catch (SQLException ignored) {}
@@ -169,7 +168,10 @@ public class SuperwarsDatabase {
     }
 
     public static void close() {
-        ASYNC.shutdown();
+        synchronized (SuperwarsDatabase.class) {
+            databaseClosing = true;
+            ASYNC.shutdownAndAwait();
+        }
         if (redisStarted) {
             RedisSyncManager.close();
             redisStarted = false;
@@ -197,12 +199,15 @@ public class SuperwarsDatabase {
 
     /** Execute a write asynchronously (fire-and-forget for low-priority writes). */
     public static void asyncWrite(Runnable task) {
-        ASYNC.submit(() -> {
-            try { task.run(); }
-            catch (Exception e) {
-                SuperwarsMain.LOGGER.error("[DB] Async write failed: {}", e.getMessage());
-            }
-        });
+        synchronized (SuperwarsDatabase.class) {
+            if (databaseClosing) return;
+            ASYNC.get().submit(() -> {
+                try { task.run(); }
+                catch (Exception e) {
+                    SuperwarsMain.LOGGER.error("[DB] Async write failed: {}", e.getMessage());
+                }
+            });
+        }
     }
 
     public static boolean isReady()                { return provider != null && provider.isReady(); }

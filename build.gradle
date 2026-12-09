@@ -78,6 +78,18 @@ tasks.withType(JavaCompile).configureEach {
     it.options.encoding = 'UTF-8'
 }
 
+tasks.register('verifyIntegratedWorldExecutorLifecycle', JavaExec) {
+    group = 'verification'
+    description = 'Checks that the database worker can restart between integrated worlds.'
+    dependsOn tasks.named('testClasses')
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'net.samplecraft.superwars.database.RestartableExecutorSelfTest'
+}
+
+tasks.named('check') {
+    dependsOn tasks.named('verifyIntegratedWorldExecutorLifecycle')
+}
+
 java {
     withSourcesJar()
     sourceCompatibility = JavaVersion.VERSION_25
