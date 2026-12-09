@@ -86,6 +86,12 @@ tasks.register('verifyIntegratedWorldExecutorLifecycle', JavaExec) {
     mainClass = 'net.samplecraft.superwars.database.RestartableExecutorSelfTest'
 }
 
+tasks.named('test') {
+    // This project uses a dependency-free JavaExec lifecycle self-test rather
+    // than a third-party test framework.
+    failOnNoDiscoveredTests = false
+}
+
 tasks.named('check') {
     dependsOn tasks.named('verifyIntegratedWorldExecutorLifecycle')
 }
