@@ -63,7 +63,9 @@ public class RedisSyncManager {
     private static JedisPool jedisPool;
     private static JedisPubSub subscriber;
     private static Thread subscriberThread;
-    private static boolean ready = false;
+    private static volatile boolean ready = false;
+    private static final java.util.concurrent.atomic.AtomicLong CONNECTION_GENERATION =
+        new java.util.concurrent.atomic.AtomicLong();
 
     // Channel names
     public static final String CHAN_MP_UPDATE       = "superwars:mp_update";
@@ -81,6 +83,7 @@ public class RedisSyncManager {
     // ── Lifecycle ─────────────────────────────────────────────────────────
 
     public static void connect() {
+        close(); // Make repeated integrated-world starts idempotent in the client JVM.
         DatabaseConfig cfg = ConfigManager.getDatabase();
         if (!cfg.redisEnabled) {
             SuperwarsMain.LOGGER.info("[Redis] Redis sync is disabled in database.json.");
@@ -113,7 +116,7 @@ public class RedisSyncManager {
             }
 
             // Start subscriber thread
-            startSubscriber();
+            startSubscriber(CONNECTION_GENERATION.get());
             ready = true;
             SuperwarsMain.LOGGER.info("[Redis] Connected to {}:{} (db {})",
                 cfg.redisHost, cfg.redisPort, cfg.redisDatabase);
@@ -126,10 +129,12 @@ public class RedisSyncManager {
         }
     }
 
-    private static void startSubscriber() {
+    private static void startSubscriber(long generation) {
+        JedisPool pool = jedisPool;
         subscriber = new JedisPubSub() {
             @Override
             public void onMessage(String channel, String message) {
+                if (!ready || generation != CONNECTION_GENERATION.get()) return;
                 Consumer<String> handler = HANDLERS.get(channel);
                 if (handler != null) {
                     try { handler.accept(message); }
@@ -145,9 +150,10 @@ public class RedisSyncManager {
             }
         };
 
+        JedisPubSub activeSubscriber = subscriber;
         subscriberThread = new Thread(() -> {
-            try (Jedis jedis = jedisPool.getResource()) {
-                jedis.subscribe(subscriber,
+            try (Jedis jedis = pool.getResource()) {
+                jedis.subscribe(activeSubscriber,
                     CHAN_MP_UPDATE, CHAN_QUIRK_UPDATE, CHAN_DUEL_EVENT,
                     CHAN_QUEST_COMPLETE, CHAN_STATS_INVALIDATE,
                     CHAN_SERVER_ANNOUNCE, CHAN_PARTY_UPDATE);
@@ -163,14 +169,28 @@ public class RedisSyncManager {
 
     public static void close() {
         ready = false;
-        if (subscriber != null && subscriber.isSubscribed()) {
-            try { subscriber.unsubscribe(); } catch (Exception ignored) {}
+        CONNECTION_GENERATION.incrementAndGet();
+        JedisPubSub activeSubscriber = subscriber;
+        Thread activeThread = subscriberThread;
+        JedisPool activePool = jedisPool;
+
+        if (activeSubscriber != null && activeSubscriber.isSubscribed()) {
+            try { activeSubscriber.unsubscribe(); } catch (Exception ignored) {}
         }
-        if (subscriberThread != null) subscriberThread.interrupt();
-        if (jedisPool != null && !jedisPool.isClosed()) {
-            jedisPool.close();
+        if (activeThread != null && activeThread != Thread.currentThread()) {
+            activeThread.interrupt();
+            try { activeThread.join(2_000); }
+            catch (InterruptedException e) { Thread.currentThread().interrupt(); }
+        }
+        if (activePool != null && !activePool.isClosed()) {
+            activePool.close();
             SuperwarsMain.LOGGER.info("[Redis] Connection pool closed.");
         }
+        if (activeThread != null && activeThread.isAlive()) activeThread.interrupt();
+        subscriber = null;
+        subscriberThread = null;
+        jedisPool = null;
+        HANDLERS.clear();
     }
 
     // ── Publish helpers ───────────────────────────────────────────────────

@@ -92,8 +92,17 @@ tasks.named('test') {
     failOnNoDiscoveredTests = false
 }
 
+tasks.register('verifyWorldStateCleanup', JavaExec) {
+    group = 'verification'
+    description = 'Checks that world-scoped static state is cleared between integrated sessions.'
+    dependsOn tasks.named('testClasses')
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'net.samplecraft.superwars.world.SuperwarsStateManagerSelfTest'
+}
+
 tasks.named('check') {
     dependsOn tasks.named('verifyIntegratedWorldExecutorLifecycle')
+    dependsOn tasks.named('verifyWorldStateCleanup')
 }
 
 java {

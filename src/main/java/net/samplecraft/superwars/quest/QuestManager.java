@@ -222,6 +222,9 @@ public class QuestManager {
         STREAK.clear();
         LAST_STREAK_DATE.clear();
         TOTAL_COMPLETED.clear();
+        SERVER = null;
+        lastDailyReset = null;
+        lastWeeklyReset = null;
     }
 
     public static void resetDailyQuests(ServerPlayer player) {

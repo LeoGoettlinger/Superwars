@@ -37,6 +37,7 @@ public class ModBanManager {
     private static Path dataFile;
 
     public static void init(MinecraftServer server) {
+        clearAllState();
         dataFile = server.getWorldPath(net.minecraft.world.level.storage.LevelResource.ROOT)
             .resolve("data").resolve("superwars_modbans.nbt");
         load();
@@ -64,6 +65,11 @@ public class ModBanManager {
 
     public static Collection<BanEntry> getAll() {
         return Collections.unmodifiableCollection(BANNED.values());
+    }
+
+    public static void clearAllState() {
+        BANNED.clear();
+        dataFile = null;
     }
 
     /** Called on player join — notifies them if banned. */

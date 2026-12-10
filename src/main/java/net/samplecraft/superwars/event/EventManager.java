@@ -116,6 +116,9 @@ public class EventManager {
 
     public static boolean isActive() { return ACTIVE.get() != null; }
 
+    /** Clear transient event state when its world/session is unloaded. */
+    public static void clearAllState() { ACTIVE.set(null); }
+
     public static boolean hasEvent(EventType type) {
         ActiveEvent e = ACTIVE.get();
         return e != null && e.type() == type;

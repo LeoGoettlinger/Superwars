@@ -40,9 +40,23 @@ public class ServerStatsTracker {
     private static Path dataFile;
 
     public static void init(MinecraftServer server) {
+        clearAllState();
         dataFile = server.getWorldPath(net.minecraft.world.level.storage.LevelResource.ROOT)
             .resolve("data").resolve("superwars_stats.nbt");
         load();
+    }
+
+    /** Reset session counters and release the previous world's data path. */
+    public static void clearAllState() {
+        totalAbilityActivations.set(0);
+        totalQuestsCompleted.set(0);
+        totalMpAwarded.set(0);
+        totalMpSpent.set(0);
+        totalDuelsPlayed.set(0);
+        totalDomainExpansions.set(0);
+        totalQuirkAssignments.set(0);
+        serverUptimeTicks.set(0);
+        dataFile = null;
     }
 
     // ── Increment helpers (called from relevant systems) ──────────────────

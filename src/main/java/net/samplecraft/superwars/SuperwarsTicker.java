@@ -168,6 +168,7 @@ public class SuperwarsTicker {
         LAST_POS.clear();
         TRAVEL_ACCUM.clear();
         VISITED_BIOMES.clear();
+        lastQuestCheckMs = 0;
         flushCounter = 0;
     }
 

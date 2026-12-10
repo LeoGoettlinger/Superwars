@@ -89,9 +89,15 @@ public class DuelStats {
     private static Path dataFile;
 
     public static void init(MinecraftServer server) {
+        clearAllState();
         dataFile = server.getWorldPath(net.minecraft.world.level.storage.LevelResource.ROOT)
             .resolve("data").resolve("superwars_duel_stats.nbt");
         load();
+    }
+
+    public static void clearAllState() {
+        STATS.clear();
+        dataFile = null;
     }
 
     public static PlayerDuelStats get(UUID uuid) {

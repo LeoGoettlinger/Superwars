@@ -88,6 +88,8 @@ public class SuperwarsMain implements ModInitializer {
         });
 
         ServerLifecycleEvents.SERVER_STOPPING.register(server -> {
+            // Restore players interrupted in a duel before the server persists their world state.
+            net.samplecraft.superwars.duel.DuelManager.onServerShutdown(server);
             // 1. Flush all in-memory stats to SQLite
             PlayerStatsManager.flushAll(server);
             // 2. Save all persistent data
@@ -97,7 +99,7 @@ public class SuperwarsMain implements ModInitializer {
             // 3. Close database cleanly
             SuperwarsDatabase.close();
             // 4. Clear all in-memory static state (critical for singleplayer world switching)
-            net.samplecraft.superwars.world.SuperwarsStateManager.clearAll();
+            net.samplecraft.superwars.world.SuperwarsStateManager.clearAll(server);
             LOGGER.info("[Superwars] All data saved and state cleared. Goodbye!");
         });
 

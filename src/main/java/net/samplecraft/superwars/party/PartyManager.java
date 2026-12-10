@@ -101,6 +101,7 @@ public class PartyManager {
     private static MinecraftServer serverRef;
 
     public static void init(MinecraftServer server) {
+        clearAllState();
         serverRef = server;
         dataFile  = server.getWorldPath(net.minecraft.world.level.storage.LevelResource.ROOT)
             .resolve("data").resolve("superwars_parties.nbt");
@@ -526,6 +527,22 @@ public class PartyManager {
     }
 
     public static Collection<Party> getAllParties() { return PARTIES.values(); }
+
+    /** Save this world's party data, then release all world and server references. */
+    public static void shutdown() {
+        save();
+        clearAllState();
+    }
+
+    public static void clearAllState() {
+        PARTIES.clear();
+        PLAYER_PARTY.clear();
+        PENDING_INVITE.clear();
+        INVITE_TICKS.clear();
+        CHAT_COOLDOWN.clear();
+        dataFile = null;
+        serverRef = null;
+    }
 
     private static void broadcastParty(Party party, String message, MinecraftServer server) {
         party.members.forEach(uuid -> {

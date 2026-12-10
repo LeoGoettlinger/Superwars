@@ -130,4 +130,9 @@ public class DomainBossBar {
     public static boolean hasActiveDomain(UUID casterUuid) {
         return ACTIVE.containsKey(casterUuid);
     }
+
+    /** Remove all boss bars and references before their world is unloaded. */
+    public static void clearAllState() {
+        new ArrayList<>(ACTIVE.keySet()).forEach(DomainBossBar::remove);
+    }
 }

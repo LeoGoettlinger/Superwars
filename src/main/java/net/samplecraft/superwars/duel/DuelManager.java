@@ -543,6 +543,24 @@ public class DuelManager {
     }
 
     // Clear methods for state manager
+    /** Restore online duel participants and discard every session-bound duel reference. */
+    public static void onServerShutdown(MinecraftServer server) {
+        if (server != null) {
+            for (UUID playerId : new HashSet<>(PLAYER_DUELS.keySet())) {
+                ServerPlayer player = server.getPlayerList().getPlayer(playerId);
+                if (player != null) DuelArena.restoreStateForShutdown(player);
+            }
+            for (UUID spectatorId : new HashSet<>(SPECTATING.keySet())) {
+                ServerPlayer spectator = server.getPlayerList().getPlayer(spectatorId);
+                if (spectator != null) spectator.removeEffect(MobEffects.INVISIBILITY);
+            }
+        }
+        PLAYER_DUELS.clear();
+        PENDING_CHALLENGES.clear();
+        SPECTATING.clear();
+        DuelArena.clearAllState();
+    }
+
     public static java.util.Map<UUID, Duel> getPlayerDuelsForClear()        { return PLAYER_DUELS; }
     public static java.util.Map<UUID, UUID> getPendingChallengesForClear()   { return PENDING_CHALLENGES; }
     public static java.util.Map<UUID, UUID> getSpectatingForClear()          { return SPECTATING; }

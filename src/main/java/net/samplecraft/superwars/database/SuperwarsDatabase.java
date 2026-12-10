@@ -177,6 +177,8 @@ public class SuperwarsDatabase {
             redisStarted = false;
         }
         if (provider != null) provider.close();
+        provider = null;
+        defaultDbPath = null;
     }
 
     // ── Connection access ─────────────────────────────────────────────────

@@ -39,6 +39,7 @@ public class QuirkLockManager {
     private static Path dataFile;
 
     public static void init(MinecraftServer server) {
+        clearAllState();
         dataFile = server.getWorldPath(net.minecraft.world.level.storage.LevelResource.ROOT)
             .resolve("data").resolve("superwars_quirk_locks.nbt");
         load();
@@ -66,6 +67,11 @@ public class QuirkLockManager {
 
     public static Map<UUID, String> getAllLocked() {
         return Collections.unmodifiableMap(LOCKED_PLAYERS);
+    }
+
+    public static void clearAllState() {
+        LOCKED_PLAYERS.clear();
+        dataFile = null;
     }
 
     // ── Persistence ───────────────────────────────────────────────────────

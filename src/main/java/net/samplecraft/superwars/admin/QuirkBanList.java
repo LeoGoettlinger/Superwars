@@ -34,6 +34,7 @@ public class QuirkBanList {
     private static Path dataFile;
 
     public static void init(MinecraftServer server) {
+        clearAllState();
         dataFile = server.getWorldPath(net.minecraft.world.level.storage.LevelResource.ROOT)
             .resolve("data").resolve("superwars_quirk_banlist.nbt");
         load();
@@ -58,6 +59,11 @@ public class QuirkBanList {
 
     public static Set<String> getAll() {
         return Collections.unmodifiableSet(BANNED_QUIRKS);
+    }
+
+    public static void clearAllState() {
+        BANNED_QUIRKS.clear();
+        dataFile = null;
     }
 
     /** Get a random Quirk ID that is NOT on the ban list. */

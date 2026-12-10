@@ -3,8 +3,6 @@ package net.samplecraft.superwars.duel;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.ListTag;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.phys.Vec3;
@@ -46,7 +44,7 @@ public class DuelArena {
         public final float    health;
         public final int      foodLevel;
         public final float    saturation;
-        public final ListTag  inventory;
+        public final List<ItemStack> inventory;
         public final List<MobEffectInstance> effects;
         public final int      experienceLevel;
         public final float    experienceProgress;
@@ -62,9 +60,12 @@ public class DuelArena {
             this.experienceLevel   = player.experienceLevel;
             this.experienceProgress= player.experienceProgress;
 
-            // Save inventory (simplified - store empty list for MC 26.1 compatibility)
-            ListTag inv = new ListTag();
-            this.inventory = inv;
+            this.inventory = new ArrayList<>();
+            if (net.samplecraft.superwars.config.ConfigManager.getDuels().saveRestoreInventory) {
+                for (int slot = 0; slot < player.getInventory().getContainerSize(); slot++) {
+                    this.inventory.add(player.getInventory().getItem(slot).copy());
+                }
+            }
 
             // Save status effects
             this.effects = new ArrayList<>(player.getActiveEffects().stream()
@@ -88,10 +89,19 @@ public class DuelArena {
      * Called after duel ends (win, loss, draw, or forfeit).
      */
     public static void restoreState(ServerPlayer player) {
+        restoreState(player, true);
+    }
+
+    /** Restore a participant during server shutdown without adding temporary buffs. */
+    public static void restoreStateForShutdown(ServerPlayer player) {
+        restoreState(player, false);
+    }
+
+    private static void restoreState(ServerPlayer player, boolean grantAftercare) {
         SavedState state = SAVED.remove(player.getUUID());
         if (state == null) {
-            // No saved state — just fully restore HP and food
-            player.setHealth(player.getMaxHealth());
+            // No saved state — ordinary duel completion heals; shutdown must not alter it.
+            if (grantAftercare) player.setHealth(player.getMaxHealth());
             return;
         }
 
@@ -103,18 +113,33 @@ public class DuelArena {
         // Restore health (grant at least 4 hearts to prevent immediate death)
         player.setHealth(Math.max(8f, state.health));
 
-        // Restore food
+        // Restore food, inventory, and experience according to duel settings.
         player.getFoodData().setFoodLevel(state.foodLevel);
         player.getFoodData().setSaturation(state.saturation);
+        if (net.samplecraft.superwars.config.ConfigManager.getDuels().saveRestoreInventory
+                && !state.inventory.isEmpty()) {
+            int slots = Math.min(state.inventory.size(), player.getInventory().getContainerSize());
+            for (int slot = 0; slot < slots; slot++) {
+                player.getInventory().setItem(slot, state.inventory.get(slot).copy());
+            }
+        }
+        player.experienceLevel = state.experienceLevel;
+        player.experienceProgress = state.experienceProgress;
 
         // Clear current effects and restore original ones
         new ArrayList<>(player.getActiveEffects()).forEach(e -> player.removeEffect(e.getEffect()));
         state.effects.forEach(player::addEffect);
 
-        // Grant brief invulnerability after returning
-        player.addEffect(new MobEffectInstance(MobEffects.RESISTANCE, 60, 4, false, false));
-        player.addEffect(new MobEffectInstance(MobEffects.REGENERATION, 100, 2, false, false));
+        // Grant brief invulnerability after ordinary duel completion, but do not
+        // persist those temporary buffs when the server/world is closing.
+        if (grantAftercare) {
+            player.addEffect(new MobEffectInstance(MobEffects.RESISTANCE, 60, 4, false, false));
+            player.addEffect(new MobEffectInstance(MobEffects.REGENERATION, 100, 2, false, false));
+        }
     }
+
+    /** Clear saved player states after shutdown recovery has been attempted. */
+    public static void clearAllState() { SAVED.clear(); }
 
     /** Clear saved state without restoring (e.g., player disconnect during duel). */
     public static void clearState(UUID playerUuid) {

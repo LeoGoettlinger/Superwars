@@ -37,6 +37,8 @@ public class SuperwarsScoreboard {
     private static final String OBJECTIVE_NAME = "superwars_hud";
     private static MinecraftServer server;
 
+    public static void clearAllState() { server = null; }
+
     public static void onServerStart(MinecraftServer srv) {
         server = srv;
         Scoreboard sb = server.getScoreboard();

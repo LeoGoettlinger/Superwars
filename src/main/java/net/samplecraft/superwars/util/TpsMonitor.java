@@ -36,6 +36,11 @@ public class TpsMonitor {
         }
     }
 
+    public static void clearAllState() {
+        currentTps = 20.0;
+        particleScale = 1.0f;
+    }
+
     public static double getTps() { return currentTps; }
 
     /**
