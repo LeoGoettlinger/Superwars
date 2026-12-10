@@ -1,6 +1,7 @@
 package net.samplecraft.superwars.world;
 
 import net.minecraft.world.phys.Vec3;
+import net.samplecraft.superwars.SuperwarsTicker;
 import net.samplecraft.superwars.ability.universal.InfiniteVoidAbility;
 import net.samplecraft.superwars.ability.universal.MalevolentShrineAbility;
 import net.samplecraft.superwars.admin.ModBanManager;
