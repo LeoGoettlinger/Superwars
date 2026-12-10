@@ -171,7 +171,7 @@ def main() -> int:
                 subscriber_count = response
                 if probe_marker not in log_text():
                     time.sleep(0.25)
-            if probe_marker not in log_text():
+            if probe_marker not in log_text() or subscriber_count < 1:
                 raise AssertionError(
                     "Redis subscriber did not deliver the server announcement "
                     f"(last PUBLISH subscriber count: {subscriber_count})"
@@ -230,7 +230,66 @@ def main() -> int:
             if process.returncode != 0:
                 raise RuntimeError(f"Minecraft exited with status {process.returncode}")
 
-        result = f"PASS: {DB_NAME} and Redis connected; Pub/Sub, cache invalidation, pool checks, and shutdown passed"
+        # Verify graceful degradation when SQL remains available but Redis is
+        # unreachable; the server must keep its remote SQL backend operational.
+        for config_dir in (RUN_DIR / "config" / "superwars", ROOT / "config" / "superwars"):
+            config_path = config_dir / "database.json"
+            config = json.loads(config_path.read_text(encoding="utf-8"))
+            config["redis_port"] = 1  # closed local port, deterministic connection refusal
+            config_path.write_text(json.dumps(config, indent=2) + "\n", encoding="utf-8")
+
+        LOG_PATH.unlink(missing_ok=True)
+        with LOG_PATH.open("wb") as log:
+            process = subprocess.Popen(
+                ["./gradlew", "--no-daemon", "runServer", "--console=plain"],
+                cwd=ROOT,
+                stdin=subprocess.DEVNULL,
+                stdout=log,
+                stderr=subprocess.STDOUT,
+            )
+            wait_for_log(process, f"[DB] {DB_NAME} connected:", STARTUP_TIMEOUT)
+            wait_for_log(process, "[Redis] Connection failed:", 30)
+            wait_for_log(process, "[DB] All six database tables, columns, and SQL smoke checks verified.", 30)
+            wait_for_log(
+                process,
+                f"[DB] {DB_NAME} database ready. Cross-server: YES. Redis sync: NO.",
+                30,
+            )
+            wait_for_log(process, "SUPERWARS V3 READY", 30)
+            rcon = connect_rcon(process, password)
+            fallback_status = re.sub(r"§.", "", rcon.command("superwars db"))
+            if (DB_NAME not in fallback_status
+                    or not re.search(r"Cross-server:\s*Yes", fallback_status)
+                    or not re.search(r"Redis sync:\s*Disabled", fallback_status)
+                    or not re.search(r"Ready:\s*✓", fallback_status)):
+                raise AssertionError(
+                    f"Server did not keep SQL ready with Redis unavailable: {fallback_status!r}"
+                )
+            try:
+                rcon.command("stop")
+            except (ConnectionError, OSError):
+                pass
+            rcon.close()
+            rcon = None
+            process.wait(timeout=STOP_TIMEOUT)
+            if process.returncode != 0:
+                raise RuntimeError(f"{DB_NAME} server with unavailable Redis exited {process.returncode}")
+            wait_for_log(process, "All data saved and state cleared.", 30)
+
+        degraded_log = log_text()
+        degraded_forbidden = (
+            "InvalidInjectionException",
+            "Critical injection failure",
+            "Exception in server tick loop",
+            "NoClassDefFoundError: org/apache/commons/pool2/impl/GenericObjectPoolConfig",
+            "ClassNotFoundException: org.apache.commons.pool2.impl.GenericObjectPoolConfig",
+            "[DB] FATAL:",
+        )
+        degraded_errors = [marker for marker in degraded_forbidden if marker in degraded_log]
+        if degraded_errors:
+            raise RuntimeError("Unexpected errors while Redis was unavailable: " + ", ".join(degraded_errors))
+
+        result = f"PASS: {DB_NAME}/Redis Pub/Sub, cache invalidation, pool reuse, and Redis-offline fallback passed"
         print(result)
         summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
         if summary_path:
@@ -240,6 +299,7 @@ def main() -> int:
                     f"- {DB_NAME} and Redis service connections established\n"
                     "- Redis ping, Pub/Sub delivery, and stats-cache invalidation through the mod handler succeeded\n"
                     f"- `/superwars db` reported {DB_NAME} and Redis active\n"
+                    f"- Redis-unavailable restart retained ready {DB_NAME} service and shut down cleanly\n"
                     "- Clean shutdown completed\n\n"
                 )
         return 0
