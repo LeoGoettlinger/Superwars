@@ -2,6 +2,7 @@ package net.samplecraft.superwars.world;
 
 import net.minecraft.server.MinecraftServer;
 import net.samplecraft.superwars.SuperwarsMain;
+import net.samplecraft.superwars.SuperwarsTicker;
 import net.samplecraft.superwars.ability.universal.InfiniteVoidAbility;
 import net.samplecraft.superwars.ability.universal.MalevolentShrineAbility;
 import net.samplecraft.superwars.admin.ModBanManager;
