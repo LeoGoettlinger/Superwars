@@ -6,6 +6,7 @@ import json
 import os
 import re
 import secrets
+import socket
 import subprocess
 import sys
 import time
@@ -41,6 +42,28 @@ def wait_for_log(process: subprocess.Popen[bytes], marker: str, timeout: int) ->
             raise RuntimeError(f"Minecraft exited with {process.returncode} before: {marker}")
         time.sleep(0.25)
     raise TimeoutError(f"Timed out waiting for server log marker: {marker}")
+
+
+def publish_redis_message(channel: str, message: str) -> int:
+    """Publish one RESP command and return Redis' subscriber count."""
+    fields = (b"PUBLISH", channel.encode("utf-8"), message.encode("utf-8"))
+    request = bytearray(f"*{len(fields)}\r\n".encode("ascii"))
+    for field in fields:
+        request.extend(f"${len(field)}\r\n".encode("ascii"))
+        request.extend(field)
+        request.extend(b"\r\n")
+    with socket.create_connection(("127.0.0.1", 6379), timeout=2) as connection:
+        connection.settimeout(2)
+        connection.sendall(request)
+        response = bytearray()
+        while not response.endswith(b"\r\n"):
+            chunk = connection.recv(1)
+            if not chunk:
+                raise ConnectionError("Redis closed the publish connection before replying")
+            response.extend(chunk)
+    if not response.startswith(b":"):
+        raise RuntimeError(f"Unexpected Redis PUBLISH response: {bytes(response)!r}")
+    return int(response[1:-2])
 
 
 def configure_test_server(password: str) -> None:
@@ -113,6 +136,25 @@ def main() -> int:
             )
             wait_for_log(process, "SUPERWARS V3 READY", 30)
 
+            # Exercise actual Pub/Sub delivery through RedisSyncManager, not only
+            # successful PING/connection setup. Retry until its subscription is live.
+            probe_message = "ci-pubsub-" + secrets.token_hex(8)
+            probe_marker = f"[Redis Announce] {probe_message}"
+            publish_deadline = time.monotonic() + 15
+            subscriber_count = 0
+            while time.monotonic() < publish_deadline and probe_marker not in log_text():
+                if process.poll() is not None:
+                    raise RuntimeError("Minecraft exited before Redis Pub/Sub probe was delivered")
+                subscriber_count = publish_redis_message("superwars:server_announce", probe_message)
+                if probe_marker not in log_text():
+                    time.sleep(0.25)
+            if probe_marker not in log_text():
+                raise AssertionError(
+                    "Redis subscriber did not deliver the server announcement "
+                    f"(last PUBLISH subscriber count: {subscriber_count})"
+                )
+            print("PASS: Redis Pub/Sub announcement reached the registered mod handler", flush=True)
+
             rcon = connect_rcon(process, password)
             status = ""
             # The diagnostic reads live DB data; repeated queries with a tiny
@@ -146,7 +188,7 @@ def main() -> int:
             if process.returncode != 0:
                 raise RuntimeError(f"Minecraft exited with status {process.returncode}")
 
-        result = f"PASS: {DB_NAME} connected, Redis pool created, Redis ping/subscriber started, and clean shutdown"
+        result = f"PASS: {DB_NAME} and Redis connected, Pub/Sub message delivered, pool checks passed, and clean shutdown"
         print(result)
         summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
         if summary_path:
@@ -154,8 +196,8 @@ def main() -> int:
                 summary.write(
                     f"## Redis-enabled {DB_NAME} integration\n"
                     f"- {DB_NAME} and Redis service connections established\n"
-                    "- Jedis pool initialized; Redis ping and subscriber startup succeeded\n"
-                    "- `/superwars db` reported MySQL and Redis active\n"
+                    "- Jedis pool initialized; Redis ping succeeded and a Pub/Sub announcement reached the mod handler\n"
+                    f"- `/superwars db` reported {DB_NAME} and Redis active\n"
                     "- Clean shutdown completed\n\n"
                 )
         return 0
