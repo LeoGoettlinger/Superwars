@@ -44,9 +44,9 @@ def wait_for_log(process: subprocess.Popen[bytes], marker: str, timeout: int) ->
     raise TimeoutError(f"Timed out waiting for server log marker: {marker}")
 
 
-def publish_redis_message(channel: str, message: str) -> int:
-    """Publish one RESP command and return Redis' subscriber count."""
-    fields = (b"PUBLISH", channel.encode("utf-8"), message.encode("utf-8"))
+def redis_command(*arguments: str) -> str | int | None:
+    """Send one RESP command and decode the Redis simple, integer, or bulk reply."""
+    fields = tuple(argument.encode("utf-8") for argument in arguments)
     request = bytearray(f"*{len(fields)}\r\n".encode("ascii"))
     for field in fields:
         request.extend(f"${len(field)}\r\n".encode("ascii"))
@@ -55,15 +55,35 @@ def publish_redis_message(channel: str, message: str) -> int:
     with socket.create_connection(("127.0.0.1", 6379), timeout=2) as connection:
         connection.settimeout(2)
         connection.sendall(request)
-        response = bytearray()
-        while not response.endswith(b"\r\n"):
-            chunk = connection.recv(1)
-            if not chunk:
-                raise ConnectionError("Redis closed the publish connection before replying")
-            response.extend(chunk)
-    if not response.startswith(b":"):
-        raise RuntimeError(f"Unexpected Redis PUBLISH response: {bytes(response)!r}")
-    return int(response[1:-2])
+
+        def read_exactly(length: int) -> bytes:
+            result = bytearray()
+            while len(result) < length:
+                chunk = connection.recv(length - len(result))
+                if not chunk:
+                    raise ConnectionError("Redis closed the connection before replying")
+                result.extend(chunk)
+            return bytes(result)
+
+        def read_line() -> bytes:
+            result = bytearray()
+            while not result.endswith(b"\r\n"):
+                result.extend(read_exactly(1))
+            return bytes(result[:-2])
+
+        response_type = read_exactly(1)
+        if response_type == b"+":
+            return read_line().decode("utf-8")
+        if response_type == b":":
+            return int(read_line())
+        if response_type == b"$":
+            length = int(read_line())
+            if length == -1:
+                return None
+            return read_exactly(length + 2)[:-2].decode("utf-8")
+        if response_type == b"-":
+            raise RuntimeError("Redis command failed: " + read_line().decode("utf-8", errors="replace"))
+        raise RuntimeError(f"Unexpected Redis RESP type: {response_type!r}")
 
 
 def configure_test_server(password: str) -> None:
@@ -145,7 +165,10 @@ def main() -> int:
             while time.monotonic() < publish_deadline and probe_marker not in log_text():
                 if process.poll() is not None:
                     raise RuntimeError("Minecraft exited before Redis Pub/Sub probe was delivered")
-                subscriber_count = publish_redis_message("superwars:server_announce", probe_message)
+                response = redis_command("PUBLISH", "superwars:server_announce", probe_message)
+                if not isinstance(response, int):
+                    raise RuntimeError(f"Redis PUBLISH returned an unexpected response: {response!r}")
+                subscriber_count = response
                 if probe_marker not in log_text():
                     time.sleep(0.25)
             if probe_marker not in log_text():
@@ -154,6 +177,25 @@ def main() -> int:
                     f"(last PUBLISH subscriber count: {subscriber_count})"
                 )
             print("PASS: Redis Pub/Sub announcement reached the registered mod handler", flush=True)
+
+            # Also verify the registered stats-invalidation handler borrows a
+            # Jedis resource and deletes the expected namespaced cache key.
+            cache_probe_uuid = secrets.token_hex(16)
+            cache_probe_key = "superwars:stats:" + cache_probe_uuid
+            if redis_command("SET", cache_probe_key, "ci-cache-probe") != "OK":
+                raise RuntimeError("Could not seed the Redis cache-invalidation probe")
+            cache_deadline = time.monotonic() + 10
+            cache_probe_cleared = False
+            while time.monotonic() < cache_deadline:
+                cached_value = redis_command("GET", cache_probe_key)
+                if cached_value is None:
+                    cache_probe_cleared = True
+                    break
+                redis_command("PUBLISH", "superwars:stats_invalidate", cache_probe_uuid)
+                time.sleep(0.25)
+            if not cache_probe_cleared:
+                raise AssertionError("Redis stats-invalidation handler did not delete the cache probe")
+            print("PASS: Redis stats-invalidation handler removed its cache entry", flush=True)
 
             rcon = connect_rcon(process, password)
             status = ""
@@ -188,7 +230,7 @@ def main() -> int:
             if process.returncode != 0:
                 raise RuntimeError(f"Minecraft exited with status {process.returncode}")
 
-        result = f"PASS: {DB_NAME} and Redis connected, Pub/Sub message delivered, pool checks passed, and clean shutdown"
+        result = f"PASS: {DB_NAME} and Redis connected; Pub/Sub, cache invalidation, pool checks, and shutdown passed"
         print(result)
         summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
         if summary_path:
@@ -196,7 +238,7 @@ def main() -> int:
                 summary.write(
                     f"## Redis-enabled {DB_NAME} integration\n"
                     f"- {DB_NAME} and Redis service connections established\n"
-                    "- Jedis pool initialized; Redis ping succeeded and a Pub/Sub announcement reached the mod handler\n"
+                    "- Redis ping, Pub/Sub delivery, and stats-cache invalidation through the mod handler succeeded\n"
                     f"- `/superwars db` reported {DB_NAME} and Redis active\n"
                     "- Clean shutdown completed\n\n"
                 )
