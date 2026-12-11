@@ -16,6 +16,7 @@ import net.samplecraft.superwars.party.PartyManager;
 import net.samplecraft.superwars.quest.QuestManager;
 import net.samplecraft.superwars.quirk.impl.BrainwashingQuirk;
 import net.samplecraft.superwars.quirk.impl.ErasureQuirk;
+import net.samplecraft.superwars.quirk.impl.ZeroGravityQuirk;
 import net.samplecraft.superwars.scoreboard.DomainBossBar;
 import net.samplecraft.superwars.scoreboard.SuperwarsScoreboard;
 import net.samplecraft.superwars.stats.PlayerStatsManager;
@@ -44,6 +45,7 @@ public final class SuperwarsStateManager {
         MalevolentShrineAbility.ACTIVE_DOMAINS.clear();
         ErasureQuirk.ERASED_PLAYERS.clear();
         BrainwashingQuirk.BRAINWASHED_PLAYERS.clear();
+        ZeroGravityQuirk.clearAllState();
 
         QuestManager.clearAllState();
         DuelStats.clearAllState();

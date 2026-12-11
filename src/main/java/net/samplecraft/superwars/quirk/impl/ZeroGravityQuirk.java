@@ -24,6 +24,9 @@ public class ZeroGravityQuirk extends Quirk {
     // Key: entity UUID → ticks remaining floating
     private static final Map<UUID, Integer> FLOATING_ENTITIES = new ConcurrentHashMap<>();
 
+    /** Drop entity references when their source world is unloaded. */
+    public static void clearAllState() { FLOATING_ENTITIES.clear(); }
+
     private static final float[] MANA = {0,20,19,18,17,16,15,14,13,12,10};
     private static final int[]   CD   = {0,240,230,220,210,200,190,180,170,160,150};
 

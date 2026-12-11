@@ -15,6 +15,7 @@ import net.samplecraft.superwars.party.PartyManager;
 import net.samplecraft.superwars.quest.QuestManager;
 import net.samplecraft.superwars.quirk.impl.BrainwashingQuirk;
 import net.samplecraft.superwars.quirk.impl.ErasureQuirk;
+import net.samplecraft.superwars.quirk.impl.ZeroGravityQuirk;
 import net.samplecraft.superwars.scoreboard.DomainBossBar;
 import net.samplecraft.superwars.stats.PlayerStatsManager;
 import net.samplecraft.superwars.stats.ServerStatsTracker;
@@ -46,6 +47,7 @@ public final class SuperwarsStateManagerSelfTest {
         MalevolentShrineAbility.ACTIVE_DOMAINS.add(player);
         ErasureQuirk.ERASED_PLAYERS.add(player);
         BrainwashingQuirk.BRAINWASHED_PLAYERS.add(player);
+        privateMap(ZeroGravityQuirk.class, "FLOATING_ENTITIES").put(other, 40);
         QuestManager.setStreak(player, 7);
         QuestManager.setTotalCompleted(player, 19);
         MpTransactionLog.record(player, MpTransactionLog.Source.QUEST, 3, 3, "lifecycle probe");
@@ -80,6 +82,7 @@ public final class SuperwarsStateManagerSelfTest {
         if (!QuirkLockManager.isLocked(player) || !ModBanManager.isBanned(player)
                 || !QuirkBanList.isBanned("lifecycle_probe") || !GlobalCooldown.isOnGcd(player)
                 || !EventManager.isActive() || privateMap(PlayerStatsManager.class, "DIRTY").isEmpty()
+                || privateMap(ZeroGravityQuirk.class, "FLOATING_ENTITIES").isEmpty()
                 || TpsMonitor.getTps() != 2.5d || !TpsMonitor.isUnderLoad()
                 || (float) privateField(TpsMonitor.class, "particleScale") != 0.25f
                 || !ServerStatsTracker.formatStats().contains("Ability Activations: §f1")) {
@@ -96,6 +99,7 @@ public final class SuperwarsStateManagerSelfTest {
                 || !MalevolentShrineAbility.ACTIVE_DOMAINS.isEmpty()
                 || !ErasureQuirk.ERASED_PLAYERS.isEmpty()
                 || !BrainwashingQuirk.BRAINWASHED_PLAYERS.isEmpty()
+                || !privateMap(ZeroGravityQuirk.class, "FLOATING_ENTITIES").isEmpty()
                 || QuestManager.getStreak(player) != null
                 || QuestManager.getTotalCompleted(player) != 0
                 || !MpTransactionLog.get(player, 10).isEmpty()
