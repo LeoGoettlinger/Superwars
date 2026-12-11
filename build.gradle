@@ -100,9 +100,18 @@ tasks.register('verifyWorldStateCleanup', JavaExec) {
     mainClass = 'net.samplecraft.superwars.world.SuperwarsStateManagerSelfTest'
 }
 
+tasks.register('verifyPlayerStatsQueryGuards', JavaExec) {
+    group = 'verification'
+    description = 'Checks that dynamic player-stat SQL columns and leaderboard limits are validated.'
+    dependsOn tasks.named('testClasses')
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'net.samplecraft.superwars.database.PlayerStatsQueryGuardSelfTest'
+}
+
 tasks.named('check') {
     dependsOn tasks.named('verifyIntegratedWorldExecutorLifecycle')
     dependsOn tasks.named('verifyWorldStateCleanup')
+    dependsOn tasks.named('verifyPlayerStatsQueryGuards')
 }
 
 java {

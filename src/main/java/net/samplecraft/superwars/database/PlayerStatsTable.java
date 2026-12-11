@@ -49,6 +49,37 @@ import java.util.*;
  */
 public class PlayerStatsTable {
 
+    // SQL identifiers cannot be parameterized, so every dynamic column must
+    // be selected from a strict allowlist (including client-originated requests).
+    private static final Set<String> INCREMENT_COLUMNS = Set.of(
+        "playtime_s", "ability_uses", "kills", "boss_kills", "total_dmg", "quests_done",
+        "mp_earned", "mp_spent", "domains_used", "quirk_assigns");
+    private static final Set<String> PEAK_COLUMNS = Set.of("peak_dmg");
+    private static final Set<String> RANK_COLUMNS = Set.of(
+        "magic_points", "duel_elo", "kills", "quests_done", "total_dmg", "ability_uses");
+    private static final Set<String> LEADERBOARD_COLUMNS = Set.of(
+        "magic_points", "duel_elo", "kills", "quests_done", "total_dmg", "playtime_s", "ability_uses");
+
+    static boolean isIncrementColumnAllowed(String column) {
+        return column != null && INCREMENT_COLUMNS.contains(column);
+    }
+
+    static boolean isPeakColumnAllowed(String column) {
+        return column != null && PEAK_COLUMNS.contains(column);
+    }
+
+    static boolean isRankColumnAllowed(String column) {
+        return column != null && RANK_COLUMNS.contains(column);
+    }
+
+    static boolean isLeaderboardColumnAllowed(String column) {
+        return column != null && LEADERBOARD_COLUMNS.contains(column);
+    }
+
+    static int safeLeaderboardLimit(int limit) {
+        return limit <= 0 ? 0 : Math.min(limit, 100);
+    }
+
     // ── Table creation ────────────────────────────────────────────────────
 
     public static void createTable(Connection conn) throws SQLException {
@@ -185,6 +216,10 @@ public class PlayerStatsTable {
     // ── Increment helpers (atomic SQL increments) ─────────────────────────
 
     public static void increment(String uuid, String column, long amount) {
+        if (!isIncrementColumnAllowed(column)) {
+            SuperwarsMain.LOGGER.warn("[DB] Rejected increment for unsupported player stats column: {}", column);
+            return;
+        }
         if (!SuperwarsDatabase.isReady() || amount == 0) return;
         try (Connection conn = SuperwarsDatabase.get();
              PreparedStatement ps = conn.prepareStatement(
@@ -198,6 +233,10 @@ public class PlayerStatsTable {
     }
 
     public static void updatePeak(String uuid, String column, double newValue) {
+        if (!isPeakColumnAllowed(column)) {
+            SuperwarsMain.LOGGER.warn("[DB] Rejected peak update for unsupported player stats column: {}", column);
+            return;
+        }
         if (!SuperwarsDatabase.isReady()) return;
         String maxExpression = SuperwarsDatabase.isSQLiteBackend()
             ? "MAX(" + column + ", ?)"
@@ -234,11 +273,13 @@ public class PlayerStatsTable {
 
     public static List<PlayerStatsRow> getTopBy(String column, int limit) {
         List<PlayerStatsRow> result = new ArrayList<>();
+        int safeLimit = safeLeaderboardLimit(limit);
+        if (!isLeaderboardColumnAllowed(column) || safeLimit == 0) return result;
         if (!SuperwarsDatabase.isReady()) return result;
         String sql = "SELECT * FROM player_stats ORDER BY " + column + " DESC LIMIT ?";
         try (Connection conn = SuperwarsDatabase.get();
              PreparedStatement ps = conn.prepareStatement(sql)) {
-            ps.setInt(1, limit);
+            ps.setInt(1, safeLimit);
             try (ResultSet rs = ps.executeQuery()) {
                 while (rs.next()) result.add(PlayerStatsRow.fromResultSet(rs));
             }
@@ -250,6 +291,7 @@ public class PlayerStatsTable {
 
     /** Get rank of a player by a column (1-based). */
     public static int getRank(String uuid, String column) {
+        if (!isRankColumnAllowed(column)) return -1;
         if (!SuperwarsDatabase.isReady()) return -1;
         String sql = "SELECT COUNT(*)+1 AS player_rank FROM player_stats WHERE " + column + " > " +
             "(SELECT " + column + " FROM player_stats WHERE uuid=?)";
