@@ -37,6 +37,10 @@ public final class SuperwarsStateManagerSelfTest {
         // Populate real lifecycle-owned structures using normal APIs where possible.
         DuelManager.getPendingChallengesForClear().put(player, other);
         DuelManager.getSpectatingForClear().put(player, other);
+        DuelManager.Duel duel = new DuelManager.Duel(
+            player, other, DuelManager.DuelMode.CASUAL, 0);
+        DuelManager.getPlayerDuelsForClear().put(player, duel);
+        DuelManager.getPlayerDuelsForClear().put(other, duel);
         InfiniteVoidAbility.ACTIVE_DOMAINS.add(player);
         MalevolentShrineAbility.ACTIVE_DOMAINS.add(player);
         ErasureQuirk.ERASED_PLAYERS.add(player);
@@ -80,7 +84,8 @@ public final class SuperwarsStateManagerSelfTest {
         SuperwarsStateManager.clearAll(null);
         SuperwarsStateManager.clearAll(null); // shutdown cleanup must be idempotent
 
-        if (!DuelManager.getPendingChallengesForClear().isEmpty()
+        if (!DuelManager.getPlayerDuelsForClear().isEmpty()
+                || !DuelManager.getPendingChallengesForClear().isEmpty()
                 || !DuelManager.getSpectatingForClear().isEmpty()
                 || !InfiniteVoidAbility.ACTIVE_DOMAINS.isEmpty()
                 || !MalevolentShrineAbility.ACTIVE_DOMAINS.isEmpty()
