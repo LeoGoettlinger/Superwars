@@ -18,6 +18,7 @@ ROOT = Path(__file__).resolve().parents[1]
 LOG_PATH = ROOT / "redis-integration.log"
 STARTUP_TIMEOUT = 180
 STOP_TIMEOUT = 45
+REDIS_DB = 5  # Deliberately non-default to verify the configured DB on pooled commands.
 DB_TYPE = os.environ.get("SUPERWARS_DB_TYPE", "mysql").lower()
 DB_PORT = int(os.environ.get("SUPERWARS_DB_PORT", "3306"))
 DB_NAME = {"mysql": "MySQL", "mariadb": "MariaDB"}.get(DB_TYPE)
@@ -45,16 +46,18 @@ def wait_for_log(process: subprocess.Popen[bytes], marker: str, timeout: int) ->
 
 
 def redis_command(*arguments: str) -> str | int | None:
-    """Send one RESP command and decode the Redis simple, integer, or bulk reply."""
-    fields = tuple(argument.encode("utf-8") for argument in arguments)
-    request = bytearray(f"*{len(fields)}\r\n".encode("ascii"))
-    for field in fields:
-        request.extend(f"${len(field)}\r\n".encode("ascii"))
-        request.extend(field)
-        request.extend(b"\r\n")
+    """Send one RESP command in the non-default Redis database used by the probe."""
+    def encode_command(command: tuple[str, ...]) -> bytes:
+        fields = tuple(argument.encode("utf-8") for argument in command)
+        request = bytearray(f"*{len(fields)}\r\n".encode("ascii"))
+        for field in fields:
+            request.extend(f"${len(field)}\r\n".encode("ascii"))
+            request.extend(field)
+            request.extend(b"\r\n")
+        return bytes(request)
+
     with socket.create_connection(("127.0.0.1", 6379), timeout=2) as connection:
         connection.settimeout(2)
-        connection.sendall(request)
 
         def read_exactly(length: int) -> bytes:
             result = bytearray()
@@ -71,19 +74,26 @@ def redis_command(*arguments: str) -> str | int | None:
                 result.extend(read_exactly(1))
             return bytes(result[:-2])
 
-        response_type = read_exactly(1)
-        if response_type == b"+":
-            return read_line().decode("utf-8")
-        if response_type == b":":
-            return int(read_line())
-        if response_type == b"$":
-            length = int(read_line())
-            if length == -1:
-                return None
-            return read_exactly(length + 2)[:-2].decode("utf-8")
-        if response_type == b"-":
-            raise RuntimeError("Redis command failed: " + read_line().decode("utf-8", errors="replace"))
-        raise RuntimeError(f"Unexpected Redis RESP type: {response_type!r}")
+        def read_response() -> str | int | None:
+            response_type = read_exactly(1)
+            if response_type == b"+":
+                return read_line().decode("utf-8")
+            if response_type == b":":
+                return int(read_line())
+            if response_type == b"$":
+                length = int(read_line())
+                if length == -1:
+                    return None
+                return read_exactly(length + 2)[:-2].decode("utf-8")
+            if response_type == b"-":
+                raise RuntimeError("Redis command failed: " + read_line().decode("utf-8", errors="replace"))
+            raise RuntimeError(f"Unexpected Redis RESP type: {response_type!r}")
+
+        connection.sendall(encode_command(("SELECT", str(REDIS_DB))))
+        if read_response() != "OK":
+            raise RuntimeError(f"Could not select Redis database {REDIS_DB} for integration probe")
+        connection.sendall(encode_command(arguments))
+        return read_response()
 
 
 def configure_test_server(password: str) -> None:
@@ -118,7 +128,7 @@ def configure_test_server(password: str) -> None:
         "redis_host": "127.0.0.1",
         "redis_port": 6379,
         "redis_password": "",
-        "redis_database": 0,
+        "redis_database": REDIS_DB,
         "redis_ssl": False,
         "redis_pool_size": 4,
         "redis_timeout_ms": 3000,
@@ -148,7 +158,7 @@ def main() -> int:
             )
             wait_for_log(process, f"[DB] {DB_NAME} connected:", STARTUP_TIMEOUT)
             wait_for_log(process, "[DB] All six database tables, columns, and SQL smoke checks verified.", 60)
-            wait_for_log(process, "[Redis] Connected to 127.0.0.1:6379 (db 0)", 60)
+            wait_for_log(process, f"[Redis] Connected to 127.0.0.1:6379 (db {REDIS_DB})", 60)
             wait_for_log(
                 process,
                 f"[DB] {DB_NAME} database ready. Cross-server: YES. Redis sync: YES.",

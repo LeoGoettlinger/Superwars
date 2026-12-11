@@ -98,16 +98,14 @@ public class RedisSyncManager {
             poolConfig.setTestOnBorrow(true);
             poolConfig.setTestWhileIdle(true);
 
-            if (cfg.redisPassword != null && !cfg.redisPassword.isBlank()) {
-                jedisPool = new JedisPool(poolConfig,
-                    cfg.redisHost, cfg.redisPort,
-                    cfg.redisTimeoutMs, cfg.redisPassword,
-                    cfg.redisDatabase, cfg.redisSsl);
-            } else {
-                jedisPool = new JedisPool(poolConfig,
-                    cfg.redisHost, cfg.redisPort,
-                    cfg.redisTimeoutMs);
-            }
+            String password = cfg.redisPassword == null || cfg.redisPassword.isBlank()
+                ? null : cfg.redisPassword;
+            // Always configure database and TLS on the pool itself. Selecting a
+            // Redis DB only on the one-off health-check connection does not apply
+            // to later borrowed resources (subscriber, cache, or publish calls).
+            jedisPool = new JedisPool(poolConfig,
+                cfg.redisHost, cfg.redisPort, cfg.redisTimeoutMs,
+                password, cfg.redisDatabase, cfg.redisSsl);
 
             // Test connection
             try (Jedis jedis = jedisPool.getResource()) {
