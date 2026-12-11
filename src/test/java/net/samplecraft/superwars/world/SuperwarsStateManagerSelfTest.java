@@ -19,6 +19,7 @@ import net.samplecraft.superwars.scoreboard.DomainBossBar;
 import net.samplecraft.superwars.stats.PlayerStatsManager;
 import net.samplecraft.superwars.stats.ServerStatsTracker;
 import net.samplecraft.superwars.util.GlobalCooldown;
+import net.samplecraft.superwars.util.TpsMonitor;
 
 import java.lang.reflect.Field;
 import java.util.Map;
@@ -56,6 +57,8 @@ public final class SuperwarsStateManagerSelfTest {
         DuelStats.PlayerDuelStats previousDuelStats = DuelStats.get(player);
         previousDuelStats.wins = 4;
         ServerStatsTracker.recordAbilityUse();
+        setPrivateField(TpsMonitor.class, "currentTps", 2.5d);
+        setPrivateField(TpsMonitor.class, "particleScale", 0.25f);
 
         // Exercise private session stores without adding test-only production APIs.
         PartyManager.Party party = new PartyManager.Party(player, "lifecycle-probe");
@@ -77,6 +80,8 @@ public final class SuperwarsStateManagerSelfTest {
         if (!QuirkLockManager.isLocked(player) || !ModBanManager.isBanned(player)
                 || !QuirkBanList.isBanned("lifecycle_probe") || !GlobalCooldown.isOnGcd(player)
                 || !EventManager.isActive() || privateMap(PlayerStatsManager.class, "DIRTY").isEmpty()
+                || TpsMonitor.getTps() != 2.5d || !TpsMonitor.isUnderLoad()
+                || (float) privateField(TpsMonitor.class, "particleScale") != 0.25f
                 || !ServerStatsTracker.formatStats().contains("Ability Activations: §f1")) {
             throw new AssertionError("Lifecycle probe failed to seed session state");
         }
@@ -108,6 +113,8 @@ public final class SuperwarsStateManagerSelfTest {
                 || !privateMap(SuperwarsTicker.class, "TRAVEL_ACCUM").isEmpty()
                 || !privateMap(SuperwarsTicker.class, "VISITED_BIOMES").isEmpty()
                 || !privateMap(PlayerStatsManager.class, "DIRTY").isEmpty()
+                || TpsMonitor.getTps() != 20.0d || TpsMonitor.isUnderLoad()
+                || (float) privateField(TpsMonitor.class, "particleScale") != 1.0f
                 || !privateList(ScheduledErasureRemover.class, "SCHEDULED").isEmpty()
                 || DuelStats.get(player) == previousDuelStats
                 || DuelStats.get(player).wins != 0
@@ -138,5 +145,11 @@ public final class SuperwarsStateManagerSelfTest {
         Field field = owner.getDeclaredField(name);
         field.setAccessible(true);
         return field.get(null);
+    }
+
+    private static void setPrivateField(Class<?> owner, String name, Object value) throws Exception {
+        Field field = owner.getDeclaredField(name);
+        field.setAccessible(true);
+        field.set(null, value);
     }
 }
