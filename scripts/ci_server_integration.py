@@ -247,8 +247,11 @@ def main() -> int:
 
         # Verify a failed remote SQL connection is cleaned up and falls back to
         # the world's SQLite database instead of preventing server startup.
-        for config_dir in (RUN_DIR / "config" / "superwars", ROOT / "config" / "superwars"):
-            config_path = config_dir / "database.json"
+        config_paths = [RUN_DIR / "config" / "superwars" / "database.json"]
+        root_config_path = ROOT / "config" / "superwars" / "database.json"
+        if root_config_path.is_file():
+            config_paths.append(root_config_path)
+        for config_path in config_paths:
             database_config = json.loads(config_path.read_text(encoding="utf-8"))
             database_config.update({
                 "type": "mysql",
