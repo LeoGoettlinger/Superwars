@@ -242,7 +242,56 @@ def main() -> int:
             if persisted != ("ci_reopen_probe",):
                 raise AssertionError(f"Persistence probe row changed or disappeared: {persisted!r}")
 
-        final_log = first_run_log + "\n" + log_text()
+        reopened_log = log_text()
+
+        # Verify a failed remote SQL connection is cleaned up and falls back to
+        # the world's SQLite database instead of preventing server startup.
+        for config_dir in (RUN_DIR / "config" / "superwars", ROOT / "config" / "superwars"):
+            config_path = config_dir / "database.json"
+            database_config = json.loads(config_path.read_text(encoding="utf-8"))
+            database_config.update({
+                "type": "mysql",
+                "host": "127.0.0.1",
+                "port": 1,  # closed local port: deterministic connection refusal
+                "connection_timeout_ms": 3000,
+                "redis_enabled": False,
+            })
+            config_path.write_text(json.dumps(database_config, indent=2) + "\n", encoding="utf-8")
+
+        LOG_PATH.unlink(missing_ok=True)
+        with LOG_PATH.open("wb") as log:
+            process = subprocess.Popen(
+                ["./gradlew", "--no-daemon", "runServer", "--console=plain"],
+                cwd=ROOT,
+                stdin=subprocess.DEVNULL,
+                stdout=log,
+                stderr=subprocess.STDOUT,
+            )
+            wait_for_log(process, "[DB] Failed to connect to MySQL database:", STARTUP_TIMEOUT)
+            wait_for_log(process, "[DB] Falling back to SQLite...", 30)
+            wait_for_log(process, "[DB] Using SQLite fallback.", 30)
+            wait_for_log(process, "[DB] SQLite database ready. Cross-server: NO. Redis sync: NO.", 30)
+            wait_for_log(process, "SUPERWARS V3 READY", 30)
+            rcon = connect_rcon(process, password)
+            fallback_status = re.sub(r"§.", "", rcon.command("superwars db"))
+            if ("SQLite" not in fallback_status
+                    or not re.search(r"Ready:\s*✓", fallback_status)
+                    or not re.search(r"Cross-server:\s*No", fallback_status)
+                    or not re.search(r"Players:\s*1", fallback_status)):
+                raise AssertionError(f"Unavailable MySQL did not leave a ready SQLite fallback: {fallback_status!r}")
+            try:
+                rcon.command("stop")
+            except (ConnectionError, OSError):
+                pass
+            rcon.close()
+            rcon = None
+            process.wait(timeout=STOP_TIMEOUT)
+            if process.returncode != 0:
+                raise RuntimeError(f"SQLite fallback server exited with status {process.returncode}")
+            wait_for_log(process, "All data saved and state cleared.", 30)
+
+        fallback_log = log_text()
+        final_log = first_run_log + "\n" + reopened_log + "\n" + fallback_log
         forbidden = (
             "InvalidInjectionException",
             "Critical injection failure",
@@ -259,7 +308,7 @@ def main() -> int:
         result = (
             "PASS: Redis-disabled SQLite startup, cross-dialect schema/DML smoke checks, "
             "52-Quirk registry, mod commands, training-dummy/shadow-clone/cannon spawning, database integrity, "
-            "clean persistence shutdown, and same-world close/reopen persistence"
+            "clean persistence shutdown, same-world close/reopen persistence, and remote-SQL-unavailable SQLite fallback"
         )
         print(result)
         summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
@@ -272,7 +321,8 @@ def main() -> int:
                     "- Event, Quirk list, training list, and config reload commands\n"
                     "- Training dummy, shadow clone, and cannon summon commands\n"
                     "- Clean shutdown and persistence callback\n"
-                    "- Same-world server close/reopen, idempotent schema setup, and persisted-row visibility\n\n"
+                    "- Same-world server close/reopen, idempotent schema setup, and persisted-row visibility\n"
+                    "- Remote MySQL connection-refused fallback to a ready SQLite provider\n\n"
                 )
         return 0
     except Exception as exc:

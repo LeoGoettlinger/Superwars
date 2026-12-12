@@ -81,8 +81,14 @@ public class SuperwarsDatabase {
                 provider.getName(), e.getMessage());
             SuperwarsMain.LOGGER.error("[DB] Falling back to SQLite...");
 
-            // Fallback to SQLite if remote DB fails
+            // Fallback to SQLite if remote DB fails. Close the failed remote
+            // provider first: it may have created a pool before its connection
+            // probe failed, and replacing it would otherwise leak that pool.
             if (!(provider instanceof SQLiteProvider)) {
+                try { provider.close(); }
+                catch (RuntimeException closeError) {
+                    SuperwarsMain.LOGGER.warn("[DB] Could not close failed remote provider: {}", closeError.getMessage());
+                }
                 provider = new SQLiteProvider(defaultDbPath);
                 try {
                     provider.connect();
