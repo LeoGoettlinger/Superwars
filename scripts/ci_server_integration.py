@@ -2,6 +2,7 @@
 """Run live dedicated-server integration checks through Minecraft RCON."""
 from __future__ import annotations
 
+import json
 import os
 import re
 import secrets
