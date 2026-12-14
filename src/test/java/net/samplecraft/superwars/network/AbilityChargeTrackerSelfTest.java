@@ -22,6 +22,20 @@ public final class AbilityChargeTrackerSelfTest {
 
         require(AbilityChargeTracker.finish(first, "primary", 10).isEmpty(),
             "A release without a server-observed start must not activate an ability");
+
+        require(Boolean.FALSE.equals(SuperwarsNetwork.decodePayload(new byte[]{0}, SuperwarsNetwork::readStrictBoolean).orElse(null))
+                && Boolean.TRUE.equals(SuperwarsNetwork.decodePayload(new byte[]{1}, SuperwarsNetwork::readStrictBoolean).orElse(null)),
+            "Strict boolean decoding must accept only encoded false and true");
+        require(SuperwarsNetwork.decodePayload(new byte[]{2}, SuperwarsNetwork::readStrictBoolean).isEmpty(),
+            "Non-canonical boolean encodings must be rejected");
+        require(SuperwarsNetwork.decodePayload(new byte[]{1}, buf -> buf.readInt()).isEmpty(),
+            "Truncated payloads must be rejected");
+        require(SuperwarsNetwork.decodePayload(new byte[]{1, 2}, buf -> buf.readByte()).isEmpty(),
+            "Trailing payload bytes must be rejected");
+        require(SuperwarsNetwork.decodePayload(new byte[513], buf -> true).isEmpty(),
+            "Oversize payloads must be rejected");
+        require(SuperwarsNetwork.decodePayload(new byte[0], buf -> true).orElse(false),
+            "An exactly empty payload must be accepted for the quest-menu request");
         require(!AbilityChargeTracker.start(first, "not-an-ability", 10),
             "Unknown ability types must not allocate hold state");
 
