@@ -105,27 +105,54 @@ jobs:
               lines = list(dict.fromkeys(selected))
           else:
               lines = lines[-80:]
-          message = "\\n".join(lines).replace("%", "%25").replace("\\r", "%0D").replace("\\n", "%0A")
+          message = "\n".join(lines).replace("%", "%25").replace("\\r", "%0D").replace("\n", "%0A")
           print(f"::error title=Dedicated server smoke failure::{message}")
           PY
 
-      - name: Smoke test client startup
+      - name: Smoke test client initialization and startup
         id: client-smoke
         run: |
           set +e
           timeout 90s xvfb-run -a -s "-screen 0 1280x720x24 +extension GLX +render -noreset" env LIBGL_ALWAYS_SOFTWARE=1 GALLIUM_DRIVER=llvmpipe MESA_LOADER_DRIVER_OVERRIDE=llvmpipe ./gradlew --no-daemon runClient --console=plain > client-smoke.log 2>&1
           status=$?
           set -e
-          if grep -q 'Reloading ResourceManager' client-smoke.log; then
-            echo "Client reached resource loading (timeout status: $status)."
-            echo '- Client smoke: reached resource loading; graphics initialized.' >> "$GITHUB_STEP_SUMMARY"
-          elif grep -q 'Failed to create backend OpenGL' client-smoke.log && ! grep -Eq 'Mixin apply for mod superwars failed|InvalidInjectionException' client-smoke.log; then
-            echo "Client mixin bootstrap passed; this headless runner lacks a usable OpenGL context."
-            echo '- Client smoke: mixin bootstrap passed, but this runner could not initialize OpenGL; no graphical gameplay was tested.' >> "$GITHUB_STEP_SUMMARY"
-          else
-            cat client-smoke.log
-            exit 1
-          fi
+          python3 - "$status" <<'PY'
+          from pathlib import Path
+          import os
+          import sys
+
+          status = int(sys.argv[1])
+          log = Path("client-smoke.log").read_text(errors="replace")
+          marker = "[Superwars] Client initialization complete (keybinds, network handlers, particles, HUD, and tick handler registered)."
+          fatal = (
+              "Mixin apply for mod superwars failed",
+              "InvalidInjectionException",
+              "Critical injection failure",
+              "Could not execute entrypoint stage 'client'",
+              'Exception in thread "Render thread"',
+              "The game crashed whilst",
+          )
+          failures = [item for item in fatal if item in log]
+          if marker not in log:
+              failures.append("Superwars client initializer completion marker was not reached")
+          if failures:
+              print("Client startup failed: " + "; ".join(failures), file=sys.stderr)
+              print("\n".join(log.splitlines()[-160:]), file=sys.stderr)
+              raise SystemExit(1)
+
+          if "Reloading ResourceManager" in log:
+              print(f"PASS: complete Superwars client initialization and resource loading reached (exit/timeout status {status}).")
+              with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
+                  summary.write("- Client smoke: Superwars keybinds, network handlers, particles, HUD, tick handlers, and resource loading initialized.\n")
+          elif "Failed to create backend OpenGL" in log:
+              print("PASS: Superwars client initializer completed; headless OpenGL is unavailable, so rendering could not be tested.")
+              with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
+                  summary.write("- Client smoke: Superwars client initializer completed; headless runner lacked OpenGL, so no rendered gameplay was tested.\n")
+          else:
+              print(f"Client exited without a resource-loading or known headless-OpenGL marker (status {status}).", file=sys.stderr)
+              print("\n".join(log.splitlines()[-160:]), file=sys.stderr)
+              raise SystemExit(1)
+          PY
 
       - name: Report client smoke failure
         if: always() && steps.client-smoke.outcome == 'failure'
@@ -143,9 +170,22 @@ jobs:
               lines = list(dict.fromkeys(selected))
           else:
               lines = lines[-80:]
-          message = "\\n".join(lines).replace("%", "%25").replace("\\r", "%0D").replace("\\n", "%0A")
+          message = "\n".join(lines).replace("%", "%25").replace("\\r", "%0D").replace("\n", "%0A")
           print(f"::error title=Client smoke failure::{message}")
           PY
+
+      - name: Upload smoke-test logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: superwars-smoke-logs-${{ github.sha }}
+          path: |
+            client-smoke.log
+            server-integration.log
+            redis-integration.log
+            gradle-build.log
+          if-no-files-found: ignore
+          retention-days: 7
 
       - name: Upload build artifacts
         uses: actions/upload-artifact@v4

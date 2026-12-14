@@ -89,6 +89,9 @@ public class SuperwarsClient implements ClientModInitializer {
         net.samplecraft.superwars.client.particle.SuperwarsParticlesClient.register();
         registerHud();
         registerTickHandler();
+        net.samplecraft.superwars.SuperwarsMain.LOGGER.info(
+            "[Superwars] Client initialization complete (keybinds, network handlers, particles, HUD, and tick handler registered)."
+        );
     }
 
     private void registerKeybinds() {
