@@ -3,6 +3,7 @@ package net.samplecraft.superwars.network;
 import io.netty.buffer.Unpooled;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
@@ -16,6 +17,7 @@ import net.samplecraft.superwars.stats.PlayerStatsFormatter;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.TimeUnit;
 
 import static net.samplecraft.superwars.network.SuperwarsNetwork.BytePayload;
 
@@ -27,6 +29,8 @@ public class StatsPackets {
 
     private record StatsRequest(String targetUuid, boolean adminView) {}
     private record LeaderboardRequest(String column, String title, String unit, boolean divideByTen, int limit) {}
+    private static final RequestRateLimiter REQUEST_LIMITER =
+        new RequestRateLimiter(TimeUnit.MILLISECONDS.toNanos(500));
 
     public static void registerPayloadTypes() {
         // C2S
@@ -50,6 +54,7 @@ public class StatsPackets {
                     if (!targetId.toString().equalsIgnoreCase(request.targetUuid())) return;
 
                     ServerPlayer requester = ctx.player();
+                    if (!REQUEST_LIMITER.tryAcquire(requester.getUUID(), System.nanoTime())) return;
                     ctx.server().execute(() -> {
                         if (request.adminView() && !net.samplecraft.superwars.permission.provider.VanillaPermissionProvider
                                 .hasVanillaCommandLevel(requester.permissions(), 2)) {
@@ -84,6 +89,7 @@ public class StatsPackets {
                 .ifPresent(request -> {
                     int limit = Math.max(0, Math.min(request.limit(), 20));
                     ServerPlayer requester = ctx.player();
+                    if (!REQUEST_LIMITER.tryAcquire(requester.getUUID(), System.nanoTime())) return;
                     ctx.server().execute(() -> {
                         List<PlayerStatsRow> rows = PlayerStatsTable.getTopBy(request.column(), limit);
                         String formatted = PlayerStatsFormatter.formatLeaderboard(
@@ -93,6 +99,9 @@ public class StatsPackets {
                         SuperwarsNetwork.sendS2C(requester, LEADERBOARD_RESPONSE, resp);
                     });
                 }));
+
+        ServerPlayConnectionEvents.DISCONNECT.register((handler, server) ->
+            REQUEST_LIMITER.clear(handler.player.getUUID()));
     }
 
     private static void sendStats(ServerPlayer target, Identifier channel, String formatted, boolean adminView) {

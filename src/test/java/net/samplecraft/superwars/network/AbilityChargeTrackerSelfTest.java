@@ -38,7 +38,15 @@ public final class AbilityChargeTrackerSelfTest {
         require(AbilityChargeTracker.finish(first, "ua2", 199).isEmpty(),
             "A negative/wrapped server tick interval must be rejected");
 
-        System.out.println("PASS: ability charge durations are based on bounded server-observed key intervals");
+        RequestRateLimiter limiter = new RequestRateLimiter(500);
+        require(limiter.tryAcquire(first, 1_000), "First stats request should be allowed");
+        require(!limiter.tryAcquire(first, 1_499), "Repeated stats requests inside the cooldown must be rejected");
+        require(limiter.tryAcquire(first, 1_500), "Stats request should be allowed when the cooldown expires");
+        require(limiter.tryAcquire(second, 1_001), "Request cooldowns must be isolated by player");
+        limiter.clear(first);
+        require(limiter.tryAcquire(first, 1_501), "Disconnect cleanup must clear request cooldown state");
+
+        System.out.println("PASS: ability charge timing and stats request throttling are bounded");
     }
 
     private static void expectTicks(OptionalInt actual, int expected, String message) {

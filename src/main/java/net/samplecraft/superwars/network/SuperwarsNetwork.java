@@ -14,9 +14,13 @@ import net.samplecraft.superwars.component.ManaComponent;
 import net.samplecraft.superwars.component.QuirkComponent;
 
 import java.util.Optional;
+import java.util.UUID;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
 
 public class SuperwarsNetwork {
+    private static final RequestRateLimiter QUEST_MENU_LIMITER =
+        new RequestRateLimiter(TimeUnit.MILLISECONDS.toNanos(500));
 
     /** Simple payload that wraps a channel ID + raw bytes. */
     public record BytePayload(CustomPacketPayload.Type<BytePayload> type, byte[] data)
@@ -113,7 +117,10 @@ public class SuperwarsNetwork {
 
         ServerPlayNetworking.registerGlobalReceiver(type(OPEN_QUEST_MENU), (payload, ctx) ->
             decodePayload(payload.data(), buf -> Boolean.TRUE)
-                .ifPresent(ignored -> ctx.server().execute(() -> sendQuestMenuData(ctx.player()))));
+                .ifPresent(ignored -> {
+                    if (!QUEST_MENU_LIMITER.tryAcquire(ctx.player().getUUID(), System.nanoTime())) return;
+                    ctx.server().execute(() -> sendQuestMenuData(ctx.player()));
+                }));
 
         ServerPlayNetworking.registerGlobalReceiver(type(MANA_UPGRADE_REQUEST), (payload, ctx) ->
             decodePayload(payload.data(), buf -> buf.readUtf(32))
@@ -132,8 +139,11 @@ public class SuperwarsNetwork {
                     net.samplecraft.superwars.upgrade.UpgradeHandler.handleUniversalUpgrade(
                         ctx.player(), input.id()))));
 
-        ServerPlayConnectionEvents.DISCONNECT.register((handler, server) ->
-            server.execute(() -> AbilityChargeTracker.clear(handler.player.getUUID())));
+        ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
+            UUID playerId = handler.player.getUUID();
+            server.execute(() -> AbilityChargeTracker.clear(playerId));
+            QUEST_MENU_LIMITER.clear(playerId);
+        });
     }
 
     // ---- S2C senders ----
