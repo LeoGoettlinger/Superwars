@@ -82,7 +82,7 @@ public final class AbilityChargeTrackerSelfTest {
         SubAbilityCooldownPolicy.Result toggleBlocked = SubAbilityCooldownPolicy.activate(
             20, true, false, 40, () -> { actions[0]++; return true; }, () -> 0,
             () -> fallbackCooldowns[0]++);
-        require(toggleBlocked == SubAbilityCooldownPolicy.Result.COOLDOWN && actions[0] == 2,
+        require(toggleBlocked == SubAbilityCooldownPolicy.Result.COOLDOWN && actions[0] == 1,
             "An inactive toggle must not be activated during its cooldown");
 
         SubAbilityCooldownPolicy.Result failed = SubAbilityCooldownPolicy.activate(
