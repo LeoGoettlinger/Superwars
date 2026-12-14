@@ -241,6 +241,30 @@ jobs:
           fi
           echo "file=${jars[0]}" >> "$GITHUB_OUTPUT"
 
+      - name: Create GitHub release after successful tag build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          if ! gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            printf '%s\n' \
+              "## Superwars $GITHUB_REF_NAME for Minecraft 26.3" \
+              "" \
+              "Security and reliability update for Minecraft 26.3 / Fabric Loader 0.20.1." \
+              "" \
+              "- Validate network payload sizes, encodings, and trailing bytes; throttle expensive per-player requests." \
+              "- Measure charge duration on the server and enforce sub-ability cooldowns and upgrade/Universal Ability permissions." \
+              "- Make ability upgrade tiers fail safely when configuration entries are sparse." \
+              "- Expand automated verification across packaged runtime dependencies, server startup, SQLite persistence/fallback, MySQL and MariaDB with Redis, and client initialization." \
+              "" \
+              "The release JAR was built by GitHub Actions from this tag after the full CI suite passed: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
+              > release-notes.md
+            gh release create "$GITHUB_REF_NAME" \
+              --repo "$GITHUB_REPOSITORY" \
+              --title "Superwars $GITHUB_REF_NAME for Minecraft 26.3" \
+              --notes-file release-notes.md
+          fi
+
       - name: Attach jar to GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
