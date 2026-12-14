@@ -1,10 +1,18 @@
 package net.samplecraft.superwars.network;
 
+import net.minecraft.server.level.ServerPlayer;
+import net.samplecraft.superwars.component.QuirkComponent;
+import net.samplecraft.superwars.permission.SuperwarsPermission;
+import net.samplecraft.superwars.permission.UniversalAbilityPermissions;
+import net.samplecraft.superwars.quirk.base.SubAbility;
+import net.samplecraft.superwars.quirk.base.SubAbilityCooldownPolicy;
+import net.samplecraft.superwars.quirk.impl.BrainwashingQuirk;
+import net.samplecraft.superwars.quirk.impl.ClonesQuirk;
+
 import java.util.OptionalInt;
 import java.util.UUID;
-import net.samplecraft.superwars.quirk.base.SubAbilityCooldownPolicy;
 
-/** Dependency-free regression tests for server-authoritative ability hold timing. */
+/** Regression tests for server-authoritative timing, request guards, and sub-ability tiers. */
 public final class AbilityChargeTrackerSelfTest {
     private AbilityChargeTrackerSelfTest() {}
 
@@ -47,20 +55,99 @@ public final class AbilityChargeTrackerSelfTest {
         limiter.clear(first);
         require(limiter.tryAcquire(first, 1_501), "Disconnect cleanup must clear request cooldown state");
 
-        require(SubAbilityCooldownPolicy.canActivate(0, false, false),
-            "Ready non-toggle sub-abilities should be usable");
-        require(!SubAbilityCooldownPolicy.canActivate(20, false, false),
-            "Non-toggle sub-abilities must honor their cooldown");
-        require(!SubAbilityCooldownPolicy.canActivate(20, true, false),
-            "A cooling-down toggle must not be activated");
-        require(SubAbilityCooldownPolicy.canActivate(20, true, true),
-            "An active toggle must remain deactivatable during cooldown");
-        require(SubAbilityCooldownPolicy.shouldStartCooldown(true, false)
-                && !SubAbilityCooldownPolicy.shouldStartCooldown(false, false)
-                && !SubAbilityCooldownPolicy.shouldStartCooldown(true, true),
-            "Cooldowns should begin on activation, not failed attempts or toggle deactivation");
+        int[] actions = {0};
+        int[] fallbackCooldowns = {0};
+        SubAbilityCooldownPolicy.Result blocked = SubAbilityCooldownPolicy.activate(
+            20, false, false, 40, () -> { actions[0]++; return true; }, () -> 0,
+            () -> fallbackCooldowns[0]++);
+        require(blocked == SubAbilityCooldownPolicy.Result.COOLDOWN && actions[0] == 0,
+            "A cooling-down sub-ability must be rejected before its effect runs");
 
-        System.out.println("PASS: ability timing and per-action cooldown policies are bounded");
+        SubAbilityCooldownPolicy.Result activated = SubAbilityCooldownPolicy.activate(
+            0, false, false, 40, () -> { actions[0]++; return true; }, () -> 0,
+            () -> fallbackCooldowns[0]++);
+        require(activated == SubAbilityCooldownPolicy.Result.ACTIVATED && fallbackCooldowns[0] == 1,
+            "Successful abilities without internal cooldowns must receive a fallback cooldown");
+
+        SubAbilityCooldownPolicy.Result internalCooldown = SubAbilityCooldownPolicy.activate(
+            0, false, false, 40, () -> true, () -> 30, () -> fallbackCooldowns[0]++);
+        require(internalCooldown == SubAbilityCooldownPolicy.Result.ACTIVATED && fallbackCooldowns[0] == 1,
+            "An ability's own cooldown must not be overwritten by the fallback");
+
+        SubAbilityCooldownPolicy.Result deactivated = SubAbilityCooldownPolicy.activate(
+            20, true, true, 40, () -> true, () -> 20, () -> fallbackCooldowns[0]++);
+        require(deactivated == SubAbilityCooldownPolicy.Result.ACTIVATED && fallbackCooldowns[0] == 1,
+            "An active toggle must be allowed to turn off without restarting cooldown");
+
+        SubAbilityCooldownPolicy.Result toggleBlocked = SubAbilityCooldownPolicy.activate(
+            20, true, false, 40, () -> { actions[0]++; return true; }, () -> 0,
+            () -> fallbackCooldowns[0]++);
+        require(toggleBlocked == SubAbilityCooldownPolicy.Result.COOLDOWN && actions[0] == 2,
+            "An inactive toggle must not be activated during its cooldown");
+
+        SubAbilityCooldownPolicy.Result failed = SubAbilityCooldownPolicy.activate(
+            0, false, false, 40, () -> false, () -> 0, () -> fallbackCooldowns[0]++);
+        require(failed == SubAbilityCooldownPolicy.Result.FAILED && fallbackCooldowns[0] == 1,
+            "Failed activations must not receive a fallback cooldown");
+
+        SubAbility sparseLevels = new SubAbility("sparse_test", "Sparse Test", "", 1, 0) {
+            {
+                manaCost[1] = 12;
+                manaCost[2] = 9;
+                cooldown[1] = 100;
+            }
+            @Override
+            public boolean activate(ServerPlayer player, QuirkComponent component, int level) { return true; }
+        };
+        require(sparseLevels.getManaCost(1) == 12
+                && sparseLevels.getManaCost(2) == 9
+                && sparseLevels.getManaCost(3) == 9,
+            "Unspecified higher mana levels must inherit the most recently configured cost");
+        require(sparseLevels.getCooldownTicks(1) == 100
+                && sparseLevels.getCooldownTicks(2) == 100
+                && sparseLevels.getCooldownTicks(3) == 100,
+            "Unspecified higher cooldown levels must inherit the most recently configured cooldown");
+        require(sparseLevels.getMpUpgradeCost(-1) == 0,
+            "Invalid negative MP upgrade indices must not index outside the cost table");
+
+        SubAbility freeToggle = new SubAbility("free_test", "Free Test", "", 1, 0) {
+            {
+                manaCost[1] = 0;
+                cooldown[1] = 20;
+                cooldown[2] = 10;
+                cooldown[3] = 0;
+            }
+            @Override
+            public boolean activate(ServerPlayer player, QuirkComponent component, int level) { return true; }
+        };
+        require(freeToggle.getManaCost(3) == 0 && freeToggle.getCooldownTicks(3) == 10,
+            "Explicitly free mana must remain free while cooldowns inherit the previous positive tier");
+
+        SubAbility cloneSacrifice = new ClonesQuirk().getSubAbilities().stream()
+            .filter(ability -> ability.getId().equals("clone_sacrifice"))
+            .findFirst().orElseThrow();
+        require(cloneSacrifice.getManaCost(1) == 10
+                && cloneSacrifice.getManaCost(2) == 10
+                && cloneSacrifice.getManaCost(3) == 10,
+            "Clone Sacrifice's configured mana cost must not become free after upgrading");
+
+        SubAbility extendedBrainwash = new BrainwashingQuirk().getSubAbilities().stream()
+            .filter(ability -> ability.getId().equals("extended_hold_bw"))
+            .findFirst().orElseThrow();
+        require(extendedBrainwash.getCooldownTicks(1) == 200
+                && extendedBrainwash.getCooldownTicks(2) == 200
+                && extendedBrainwash.getCooldownTicks(3) == 200,
+            "Extended Brainwash must retain its cooldown at upgraded tiers");
+
+        require(SuperwarsPermission.UNIVERSAL_RASENGAN.equals(UniversalAbilityPermissions.nodeFor("rasengan"))
+                && SuperwarsPermission.UNIVERSAL_CHIDORI.equals(UniversalAbilityPermissions.nodeFor("chidori"))
+                && SuperwarsPermission.UNIVERSAL_SHADOW_CLONE.equals(UniversalAbilityPermissions.nodeFor("shadow_clone"))
+                && SuperwarsPermission.UNIVERSAL_INFINITE_VOID.equals(UniversalAbilityPermissions.nodeFor("infinite_void"))
+                && SuperwarsPermission.UNIVERSAL_MAL_SHRINE.equals(UniversalAbilityPermissions.nodeFor("malevolent_shrine"))
+                && UniversalAbilityPermissions.nodeFor("unknown") == null,
+            "All Universal Abilities need individual permission nodes; unknown IDs fail closed");
+
+        System.out.println("PASS: ability timing, limits, cooldowns, permissions, and real sub-ability tiers are validated");
     }
 
     private static void expectTicks(OptionalInt actual, int expected, String message) {

@@ -62,18 +62,34 @@ public abstract class SubAbility {
     // ---- Utility ----
 
     protected float getScaledDamage(int level) {
-        if (level < 1 || level > 3) return damage[1];
-        return damage[level] * SuperwarsConfig.get().quirkDamageMultiplier;
+        return levelValue(damage, level) * SuperwarsConfig.get().quirkDamageMultiplier;
     }
 
     protected boolean consumeMana(ServerPlayer player, int upgradeLevel) {
-        float cost = manaCost[Math.min(upgradeLevel, 3)];
+        float cost = getManaCost(upgradeLevel);
         var mana = net.samplecraft.superwars.component.ManaComponent.get(player);
         if (mana == null || !mana.consume(cost)) {
             player.sendSystemMessage(net.minecraft.network.chat.Component.literal("§bNot enough Mana!"));
             return false;
         }
         return true;
+    }
+
+    /** Missing (zero-default) tiers inherit the nearest lower configured tier. */
+    private static float levelValue(float[] values, int level) {
+        int boundedLevel = Math.max(1, Math.min(level, 3));
+        for (int candidate = boundedLevel; candidate >= 1; candidate--) {
+            if (values[candidate] != 0) return values[candidate];
+        }
+        return 0;
+    }
+
+    private static int levelValue(int[] values, int level) {
+        int boundedLevel = Math.max(1, Math.min(level, 3));
+        for (int candidate = boundedLevel; candidate >= 1; candidate--) {
+            if (values[candidate] != 0) return values[candidate];
+        }
+        return 0;
     }
 
     protected boolean isOnCooldown(QuirkComponent component) {
@@ -91,7 +107,10 @@ public abstract class SubAbility {
     public String getDescription() { return description; }
     public int getRequiredLevel() { return requiredLevel; }
     public int getSlotIndex() { return slotIndex; }
-    public int getMpUpgradeCost(int toLevel) { return toLevel < mpUpgradeCost.length ? mpUpgradeCost[toLevel] : 180; }
-    public float getManaCost(int level) { return manaCost[Math.min(level, 3)]; }
-    public int getCooldownTicks(int level) { return cooldown[Math.min(level, 3)]; }
+    public int getMpUpgradeCost(int toLevel) {
+        if (toLevel < 1) return 0;
+        return toLevel < mpUpgradeCost.length ? mpUpgradeCost[toLevel] : mpUpgradeCost[mpUpgradeCost.length - 1];
+    }
+    public float getManaCost(int level) { return levelValue(manaCost, level); }
+    public int getCooldownTicks(int level) { return levelValue(cooldown, level); }
 }

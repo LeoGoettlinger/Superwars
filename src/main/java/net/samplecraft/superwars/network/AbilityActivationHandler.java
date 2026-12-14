@@ -1,15 +1,15 @@
 package net.samplecraft.superwars.network;
-import net.minecraft.network.chat.Component;
 
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.samplecraft.superwars.ability.universal.UniversalAbility;
 import net.samplecraft.superwars.component.QuirkComponent;
+import net.samplecraft.superwars.permission.UniversalAbilityPermissions;
 import net.samplecraft.superwars.quirk.base.Quirk;
 import net.samplecraft.superwars.quirk.base.SubAbility;
 import net.samplecraft.superwars.quirk.base.SubAbilityCooldownPolicy;
-import net.samplecraft.superwars.registry.AbilityRegistry;
-import net.samplecraft.superwars.registry.QuirkRegistry;
 import net.samplecraft.superwars.quirk.impl.ErasureQuirk;
+import net.samplecraft.superwars.registry.AbilityRegistry;
 
 import java.util.List;
 import java.util.OptionalInt;
@@ -66,10 +66,9 @@ public class AbilityActivationHandler {
             return;
         }
 
-        // Global Cooldown check (skip for toggles — they start with "sub" only if not a toggle ability)
-        boolean isToggle = abilityType.equals("sub0") || abilityType.equals("sub1")
-            || abilityType.equals("sub2") || abilityType.equals("sub3");
-        if (!isToggle && net.samplecraft.superwars.util.GlobalCooldown.isOnGcd(player.getUUID())) {
+        // Sub-abilities use their own server-enforced cooldowns instead of the global cooldown.
+        boolean isSubAbility = abilityType.startsWith("sub");
+        if (!isSubAbility && net.samplecraft.superwars.util.GlobalCooldown.isOnGcd(player.getUUID())) {
             player.sendSystemMessage(net.minecraft.network.chat.Component.literal(
                 "§8[GCD] §7Please wait " +
                 net.samplecraft.superwars.util.GlobalCooldown.getRemaining(player.getUUID()) / 20f +
@@ -133,17 +132,14 @@ public class AbilityActivationHandler {
                 boolean isToggle = toggleKey != null;
                 boolean wasActive = isToggle && component.isToggleActive(toggleKey);
                 int cooldownBefore = component.getCooldownTicks(cooldownKey);
-                if (!SubAbilityCooldownPolicy.canActivate(cooldownBefore, isToggle, wasActive)) {
+                SubAbilityCooldownPolicy.Result result = SubAbilityCooldownPolicy.activate(
+                    cooldownBefore, isToggle, wasActive, sa.getCooldownTicks(upgradeLevel),
+                    () -> sa.activate(player, component, upgradeLevel),
+                    () -> component.getCooldownTicks(cooldownKey),
+                    () -> sa.startActivationCooldown(component, upgradeLevel));
+                if (result == SubAbilityCooldownPolicy.Result.COOLDOWN) {
                     player.sendSystemMessage(Component.literal("§c" + sa.getDisplayName()
                         + " on cooldown! (" + (cooldownBefore / 20f) + "s)"));
-                    return;
-                }
-
-                boolean activated = sa.activate(player, component, upgradeLevel);
-                if (SubAbilityCooldownPolicy.shouldStartCooldown(activated, wasActive)
-                        && sa.getCooldownTicks(upgradeLevel) > 0
-                        && component.getCooldownTicks(cooldownKey) <= cooldownBefore) {
-                    sa.startActivationCooldown(component, upgradeLevel);
                 }
                 return;
             }
@@ -153,6 +149,15 @@ public class AbilityActivationHandler {
 
     private static void activateUniversalAbility(ServerPlayer player, QuirkComponent component,
                                                   String abilityId, int held) {
+        if (!net.samplecraft.superwars.config.ConfigManager.getFeatures().universalAbilitiesEnabled) {
+            player.sendSystemMessage(Component.literal("§cUniversal Abilities are disabled on this server."));
+            return;
+        }
+        String permission = UniversalAbilityPermissions.nodeFor(abilityId);
+        if (permission == null || !net.samplecraft.superwars.permission.PermissionManager.has(player, permission)) {
+            player.sendSystemMessage(Component.literal("§cYou don't have permission to use this Universal Ability."));
+            return;
+        }
         UniversalAbility ability = AbilityRegistry.get(abilityId);
         if (ability == null) return;
 

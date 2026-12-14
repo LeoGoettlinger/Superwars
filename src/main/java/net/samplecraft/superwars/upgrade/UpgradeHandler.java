@@ -8,6 +8,11 @@ import net.samplecraft.superwars.component.QuirkComponent;
 import net.samplecraft.superwars.quirk.base.Quirk;
 import net.samplecraft.superwars.quirk.base.SubAbility;
 import net.samplecraft.superwars.registry.AbilityRegistry;
+import net.samplecraft.superwars.admin.ModBanManager;
+import net.samplecraft.superwars.config.ConfigManager;
+import net.samplecraft.superwars.permission.PermissionManager;
+import net.samplecraft.superwars.permission.SuperwarsPermission;
+import net.samplecraft.superwars.permission.UniversalAbilityPermissions;
 
 /**
  * Handles all MP-spending upgrade requests from the client Quest Menu.
@@ -21,6 +26,7 @@ public class UpgradeHandler {
     private static final int[] EFFICIENCY_COSTS = {0, 150, 300, 500};
 
     public static void handleManaUpgrade(ServerPlayer player, String upgradeId) {
+        if (!canUseUpgradeSystem(player)) return;
         QuirkComponent qc = QuirkComponent.get(player);
         ManaComponent  mc = ManaComponent.get(player);
         if (qc == null || mc == null) return;
@@ -57,6 +63,7 @@ public class UpgradeHandler {
     // ---- Quirk Level & Sub-Ability Upgrades ----
 
     public static void handleQuirkUpgrade(ServerPlayer player, String type) {
+        if (!canUseUpgradeSystem(player)) return;
         QuirkComponent qc = QuirkComponent.get(player);
         if (qc == null) return;
         Quirk quirk = qc.getQuirk();
@@ -106,6 +113,16 @@ public class UpgradeHandler {
     // ---- Universal Ability Upgrades ----
 
     public static void handleUniversalUpgrade(ServerPlayer player, String abilityId) {
+        if (!canUseUpgradeSystem(player)) return;
+        if (!ConfigManager.getFeatures().universalAbilitiesEnabled) {
+            player.sendSystemMessage(Component.literal("§cUniversal Abilities are disabled on this server."));
+            return;
+        }
+        String abilityPermission = UniversalAbilityPermissions.nodeFor(abilityId);
+        if (abilityPermission == null || !PermissionManager.has(player, abilityPermission)) {
+            player.sendSystemMessage(Component.literal("§cYou don't have permission to unlock this Universal Ability."));
+            return;
+        }
         QuirkComponent qc = QuirkComponent.get(player);
         if (qc == null) return;
 
@@ -146,6 +163,22 @@ public class UpgradeHandler {
         boolean isFree = net.samplecraft.superwars.event.EventManager.areFreeUpgrades(); if (!isFree && !qc.spendMagicPoints(cost)) { sendNotEnoughMp(player, cost); return; } if (!isFree) { net.samplecraft.superwars.admin.MpTransactionLog.record(player.getUUID(), net.samplecraft.superwars.admin.MpTransactionLog.Source.UPGRADE_SPEND, -cost, qc.getMagicPoints(), "Upgrade"); net.samplecraft.superwars.stats.ServerStatsTracker.recordMpSpent(cost); }
         qc.setUniversalAbilityLevel(abilityId, nextLevel);
         player.sendSystemMessage(Component.literal("§d" + ability.getDisplayName() + " §aupgraded to §dLv" + nextLevel + "§a!"));
+    }
+
+    private static boolean canUseUpgradeSystem(ServerPlayer player) {
+        if (ModBanManager.isBanned(player.getUUID())) {
+            player.sendSystemMessage(Component.literal("§c[Superwars] You are banned from using mod features."));
+            return false;
+        }
+        if (!ConfigManager.getFeatures().upgradeSystemEnabled) {
+            player.sendSystemMessage(Component.literal("§cThe upgrade system is disabled on this server."));
+            return false;
+        }
+        if (!PermissionManager.has(player, SuperwarsPermission.UPGRADES)) {
+            player.sendSystemMessage(Component.literal("§cYou don't have permission to spend Magic Points on upgrades."));
+            return false;
+        }
+        return true;
     }
 
     private static void sendNotEnoughMp(ServerPlayer player, int needed) {

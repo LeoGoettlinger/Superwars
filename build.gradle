@@ -110,7 +110,7 @@ tasks.register('verifyPlayerStatsQueryGuards', JavaExec) {
 
 tasks.register('verifyAbilityChargeTracking', JavaExec) {
     group = 'verification'
-    description = 'Checks that ability charge durations are derived from server-observed input.'
+    description = 'Checks server-observed ability timing, payload limits, cooldowns, permissions, and sub-ability tiers.'
     dependsOn tasks.named('testClasses')
     classpath = sourceSets.test.runtimeClasspath
     mainClass = 'net.samplecraft.superwars.network.AbilityChargeTrackerSelfTest'
