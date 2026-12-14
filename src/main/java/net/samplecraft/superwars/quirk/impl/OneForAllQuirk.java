@@ -50,6 +50,9 @@ public class OneForAllQuirk extends Quirk {
             { manaCost[1]=0; manaCost[2]=0; manaCost[3]=0; cooldown[1]=60; cooldown[2]=60; cooldown[3]=60; }
 
             @Override
+            public String getToggleKey() { return "full_cowling"; }
+
+            @Override
             public boolean activate(ServerPlayer player, QuirkComponent component, int upgradeLevel) {
                 boolean active = component.isToggleActive("full_cowling");
                 component.setToggle("full_cowling", !active);

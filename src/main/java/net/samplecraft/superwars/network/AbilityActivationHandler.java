@@ -6,6 +6,7 @@ import net.samplecraft.superwars.ability.universal.UniversalAbility;
 import net.samplecraft.superwars.component.QuirkComponent;
 import net.samplecraft.superwars.quirk.base.Quirk;
 import net.samplecraft.superwars.quirk.base.SubAbility;
+import net.samplecraft.superwars.quirk.base.SubAbilityCooldownPolicy;
 import net.samplecraft.superwars.registry.AbilityRegistry;
 import net.samplecraft.superwars.registry.QuirkRegistry;
 import net.samplecraft.superwars.quirk.impl.ErasureQuirk;
@@ -122,11 +123,28 @@ public class AbilityActivationHandler {
         for (SubAbility sa : available) {
             if (sa.getSlotIndex() == slot) {
                 int upgradeLevel = component.getSubAbilityLevel(sa.getId());
-                if (upgradeLevel < 1) {
-                    player.sendSystemMessage(net.minecraft.network.chat.Component.literal("§c" + sa.getDisplayName() + " is locked!"));
+                if (upgradeLevel < 1 || upgradeLevel > 3) {
+                    player.sendSystemMessage(Component.literal("§c" + sa.getDisplayName() + " is locked!"));
                     return;
                 }
-                sa.activate(player, component, upgradeLevel);
+
+                String cooldownKey = "sub_" + sa.getId();
+                String toggleKey = sa.getToggleKey();
+                boolean isToggle = toggleKey != null;
+                boolean wasActive = isToggle && component.isToggleActive(toggleKey);
+                int cooldownBefore = component.getCooldownTicks(cooldownKey);
+                if (!SubAbilityCooldownPolicy.canActivate(cooldownBefore, isToggle, wasActive)) {
+                    player.sendSystemMessage(Component.literal("§c" + sa.getDisplayName()
+                        + " on cooldown! (" + (cooldownBefore / 20f) + "s)"));
+                    return;
+                }
+
+                boolean activated = sa.activate(player, component, upgradeLevel);
+                if (SubAbilityCooldownPolicy.shouldStartCooldown(activated, wasActive)
+                        && sa.getCooldownTicks(upgradeLevel) > 0
+                        && component.getCooldownTicks(cooldownKey) <= cooldownBefore) {
+                    sa.startActivationCooldown(component, upgradeLevel);
+                }
                 return;
             }
         }

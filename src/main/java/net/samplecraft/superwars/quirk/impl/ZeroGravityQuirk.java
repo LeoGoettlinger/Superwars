@@ -87,6 +87,9 @@ public class ZeroGravityQuirk extends Quirk {
             { manaCost[1]=0; cooldown[1]=100; cooldown[2]=100; cooldown[3]=100; }
 
             @Override
+            public String getToggleKey() { return "anti_gravity_field"; }
+
+            @Override
             public boolean activate(ServerPlayer player, QuirkComponent comp, int lvl) {
                 boolean active = comp.isToggleActive("anti_gravity_field");
                 comp.setToggle("anti_gravity_field", !active);

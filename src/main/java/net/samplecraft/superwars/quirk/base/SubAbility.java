@@ -46,6 +46,14 @@ public abstract class SubAbility {
      */
     public abstract boolean activate(ServerPlayer player, QuirkComponent component, int upgradeLevel);
 
+    /** Toggle-backed sub-abilities may be deactivated even while their activation cooldown is running. */
+    public String getToggleKey() { return null; }
+
+    /** Apply the configured cooldown when an activation implementation omits its own cooldown handling. */
+    public void startActivationCooldown(QuirkComponent component, int upgradeLevel) {
+        setCooldown(component, upgradeLevel);
+    }
+
     /**
      * Called every server tick if this sub-ability has a sustained effect.
      */

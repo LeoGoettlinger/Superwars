@@ -2,6 +2,7 @@ package net.samplecraft.superwars.network;
 
 import java.util.OptionalInt;
 import java.util.UUID;
+import net.samplecraft.superwars.quirk.base.SubAbilityCooldownPolicy;
 
 /** Dependency-free regression tests for server-authoritative ability hold timing. */
 public final class AbilityChargeTrackerSelfTest {
@@ -46,7 +47,20 @@ public final class AbilityChargeTrackerSelfTest {
         limiter.clear(first);
         require(limiter.tryAcquire(first, 1_501), "Disconnect cleanup must clear request cooldown state");
 
-        System.out.println("PASS: ability charge timing and stats request throttling are bounded");
+        require(SubAbilityCooldownPolicy.canActivate(0, false, false),
+            "Ready non-toggle sub-abilities should be usable");
+        require(!SubAbilityCooldownPolicy.canActivate(20, false, false),
+            "Non-toggle sub-abilities must honor their cooldown");
+        require(!SubAbilityCooldownPolicy.canActivate(20, true, false),
+            "A cooling-down toggle must not be activated");
+        require(SubAbilityCooldownPolicy.canActivate(20, true, true),
+            "An active toggle must remain deactivatable during cooldown");
+        require(SubAbilityCooldownPolicy.shouldStartCooldown(true, false)
+                && !SubAbilityCooldownPolicy.shouldStartCooldown(false, false)
+                && !SubAbilityCooldownPolicy.shouldStartCooldown(true, true),
+            "Cooldowns should begin on activation, not failed attempts or toggle deactivation");
+
+        System.out.println("PASS: ability timing and per-action cooldown policies are bounded");
     }
 
     private static void expectTicks(OptionalInt actual, int expected, String message) {
