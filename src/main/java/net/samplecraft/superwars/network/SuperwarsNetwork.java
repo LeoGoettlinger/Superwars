@@ -3,6 +3,7 @@ package net.samplecraft.superwars.network;
 import io.netty.buffer.Unpooled;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
@@ -11,6 +12,9 @@ import net.minecraft.server.level.ServerPlayer;
 import net.samplecraft.superwars.SuperwarsMain;
 import net.samplecraft.superwars.component.ManaComponent;
 import net.samplecraft.superwars.component.QuirkComponent;
+
+import java.util.Optional;
+import java.util.function.Function;
 
 public class SuperwarsNetwork {
 
@@ -54,6 +58,20 @@ public class SuperwarsNetwork {
         return new BytePayload(type(id), bytes);
     }
 
+    /** Decode an entire untrusted C2S payload, rejecting oversize, truncated, and trailing data. */
+    public static <T> Optional<T> decodePayload(byte[] data, Function<FriendlyByteBuf, T> decoder) {
+        if (data == null || data.length > 512) return Optional.empty();
+        FriendlyByteBuf buf = new FriendlyByteBuf(Unpooled.wrappedBuffer(data));
+        try {
+            T decoded = decoder.apply(buf);
+            return buf.isReadable() ? Optional.empty() : Optional.ofNullable(decoded);
+        } catch (RuntimeException malformedPayload) {
+            return Optional.empty();
+        } finally {
+            buf.release();
+        }
+    }
+
     /** Register C2S payload types on client side — call from ClientModInitializer. */
     public static void registerClientC2STypes() {
         // C2S types must also be registered on the client for sending
@@ -77,31 +95,45 @@ public class SuperwarsNetwork {
         PayloadTypeRegistry.serverboundPlay().register(type(UA_UPGRADE_REQUEST),    codec(UA_UPGRADE_REQUEST));
     }
 
+    public static boolean readStrictBoolean(FriendlyByteBuf buf) {
+        int encoded = buf.readUnsignedByte();
+        if (encoded > 1) throw new IllegalArgumentException("Boolean payload must be 0 or 1");
+        return encoded == 1;
+    }
+
+    private record AbilityInput(String type, boolean pressed) {}
+    private record UpgradeInput(String id) {}
+
     /** Register server-side receivers — call during mod init. */
     public static void registerServerPackets() {
-        ServerPlayNetworking.registerGlobalReceiver(type(ABILITY_ACTIVATE), (payload, ctx) -> {
-            FriendlyByteBuf buf = new FriendlyByteBuf(Unpooled.wrappedBuffer(payload.data()));
-            String abilityType = buf.readUtf(64);
-            String abilityId   = buf.readUtf(64);
-            int    held        = buf.readInt();
-            ctx.server().execute(() -> AbilityActivationHandler.handle(ctx.player(), abilityType, abilityId, held));
-        });
+        ServerPlayNetworking.registerGlobalReceiver(type(ABILITY_ACTIVATE), (payload, ctx) ->
+            decodePayload(payload.data(), buf -> new AbilityInput(buf.readUtf(16), readStrictBoolean(buf)))
+                .ifPresent(input -> ctx.server().execute(() -> AbilityActivationHandler.handleInput(
+                    ctx.player(), input.type(), input.pressed(), ctx.server().getTickCount()))));
+
         ServerPlayNetworking.registerGlobalReceiver(type(OPEN_QUEST_MENU), (payload, ctx) ->
-            ctx.server().execute(() -> sendQuestMenuData(ctx.player())));
-        ServerPlayNetworking.registerGlobalReceiver(type(MANA_UPGRADE_REQUEST), (payload, ctx) -> {
-            String upgradeId = new FriendlyByteBuf(Unpooled.wrappedBuffer(payload.data())).readUtf(32);
-            ctx.server().execute(() -> net.samplecraft.superwars.upgrade.UpgradeHandler.handleManaUpgrade(ctx.player(), upgradeId));
-        });
-        ServerPlayNetworking.registerGlobalReceiver(type(QUIRK_UPGRADE_REQUEST), (payload, ctx) -> {
-            FriendlyByteBuf buf = new FriendlyByteBuf(Unpooled.wrappedBuffer(payload.data()));
-            String type = buf.readUtf(32); int targetLevel = buf.readInt();
-            ctx.server().execute(() -> net.samplecraft.superwars.upgrade.UpgradeHandler.handleQuirkUpgrade(ctx.player(), type, targetLevel));
-        });
-        ServerPlayNetworking.registerGlobalReceiver(type(UA_UPGRADE_REQUEST), (payload, ctx) -> {
-            FriendlyByteBuf buf = new FriendlyByteBuf(Unpooled.wrappedBuffer(payload.data()));
-            String abilityId = buf.readUtf(32); int targetLevel = buf.readInt();
-            ctx.server().execute(() -> net.samplecraft.superwars.upgrade.UpgradeHandler.handleUniversalUpgrade(ctx.player(), abilityId, targetLevel));
-        });
+            decodePayload(payload.data(), buf -> Boolean.TRUE)
+                .ifPresent(ignored -> ctx.server().execute(() -> sendQuestMenuData(ctx.player()))));
+
+        ServerPlayNetworking.registerGlobalReceiver(type(MANA_UPGRADE_REQUEST), (payload, ctx) ->
+            decodePayload(payload.data(), buf -> buf.readUtf(32))
+                .ifPresent(upgradeId -> ctx.server().execute(() ->
+                    net.samplecraft.superwars.upgrade.UpgradeHandler.handleManaUpgrade(ctx.player(), upgradeId))));
+
+        ServerPlayNetworking.registerGlobalReceiver(type(QUIRK_UPGRADE_REQUEST), (payload, ctx) ->
+            decodePayload(payload.data(), buf -> new UpgradeInput(buf.readUtf(32)))
+                .ifPresent(input -> ctx.server().execute(() ->
+                    net.samplecraft.superwars.upgrade.UpgradeHandler.handleQuirkUpgrade(
+                        ctx.player(), input.id()))));
+
+        ServerPlayNetworking.registerGlobalReceiver(type(UA_UPGRADE_REQUEST), (payload, ctx) ->
+            decodePayload(payload.data(), buf -> new UpgradeInput(buf.readUtf(32)))
+                .ifPresent(input -> ctx.server().execute(() ->
+                    net.samplecraft.superwars.upgrade.UpgradeHandler.handleUniversalUpgrade(
+                        ctx.player(), input.id()))));
+
+        ServerPlayConnectionEvents.DISCONNECT.register((handler, server) ->
+            server.execute(() -> AbilityChargeTracker.clear(handler.player.getUUID())));
     }
 
     // ---- S2C senders ----

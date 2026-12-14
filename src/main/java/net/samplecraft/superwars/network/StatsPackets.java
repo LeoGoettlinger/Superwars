@@ -15,6 +15,7 @@ import net.samplecraft.superwars.stats.PlayerStatsFormatter;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 
 import static net.samplecraft.superwars.network.SuperwarsNetwork.BytePayload;
 
@@ -23,6 +24,9 @@ public class StatsPackets {
     public static final Identifier STATS_RESPONSE      = Identifier.fromNamespaceAndPath(SuperwarsMain.MOD_ID, "stats_response");
     public static final Identifier LEADERBOARD_REQUEST  = Identifier.fromNamespaceAndPath(SuperwarsMain.MOD_ID, "lb_request");
     public static final Identifier LEADERBOARD_RESPONSE = Identifier.fromNamespaceAndPath(SuperwarsMain.MOD_ID, "lb_response");
+
+    private record StatsRequest(String targetUuid, boolean adminView) {}
+    private record LeaderboardRequest(String column, String title, String unit, boolean divideByTen, int limit) {}
 
     public static void registerPayloadTypes() {
         // C2S
@@ -34,35 +38,61 @@ public class StatsPackets {
     }
 
     public static void registerServerPackets() {
-        ServerPlayNetworking.registerGlobalReceiver(SuperwarsNetwork.type(STATS_REQUEST), (payload, ctx) -> {
-            FriendlyByteBuf buf = new FriendlyByteBuf(Unpooled.wrappedBuffer(payload.data()));
-            String targetUuid = buf.readUtf(36);
-            boolean adminView = buf.readBoolean();
-            ServerPlayer requester = ctx.player();
-            ctx.server().execute(() -> {
-                if (adminView && !net.samplecraft.superwars.permission.provider.VanillaPermissionProvider.hasVanillaCommandLevel(requester.permissions(), 2)) { requester.sendSystemMessage(Component.literal("§cInsufficient permissions.")); return; }
-                Optional<PlayerStatsRow> rowOpt = PlayerStatsTable.get(targetUuid);
-                if (rowOpt.isEmpty()) { requester.sendSystemMessage(Component.literal("§cNo stats found.")); return; }
-                PlayerStatsRow row = rowOpt.get(); int totalPlayers = PlayerStatsTable.getTotalPlayers(); String formatted;
-                if (adminView) {
-                    boolean locked=QuirkLockManager.isLocked(java.util.UUID.fromString(targetUuid)); String lockMsg=QuirkLockManager.getLockReason(java.util.UUID.fromString(targetUuid));
-                    boolean banned=ModBanManager.isBanned(java.util.UUID.fromString(targetUuid)); var banEntry=ModBanManager.getBanEntry(java.util.UUID.fromString(targetUuid)).orElse(null);
-                    formatted=PlayerStatsFormatter.formatAdminView(row,totalPlayers,locked,lockMsg,banned,banEntry!=null?banEntry.reason():"",banEntry);
-                } else { formatted=PlayerStatsFormatter.formatPlayerView(row,totalPlayers); }
-                sendStats(requester, STATS_RESPONSE, formatted, adminView);
-            });
-        });
-        ServerPlayNetworking.registerGlobalReceiver(SuperwarsNetwork.type(LEADERBOARD_REQUEST), (payload, ctx) -> {
-            FriendlyByteBuf buf = new FriendlyByteBuf(Unpooled.wrappedBuffer(payload.data()));
-            String column=buf.readUtf(32); String title=buf.readUtf(64); String unit=buf.readUtf(16); boolean div10=buf.readBoolean(); int limit=Math.min(buf.readInt(),20);
-            ServerPlayer requester = ctx.player();
-            ctx.server().execute(() -> {
-                List<PlayerStatsRow> rows=PlayerStatsTable.getTopBy(column,limit);
-                String formatted=PlayerStatsFormatter.formatLeaderboard(title,column,unit,rows,div10);
-                FriendlyByteBuf resp=new FriendlyByteBuf(Unpooled.buffer()); resp.writeUtf(formatted);
-                SuperwarsNetwork.sendS2C(requester, LEADERBOARD_RESPONSE, resp);
-            });
-        });
+        ServerPlayNetworking.registerGlobalReceiver(SuperwarsNetwork.type(STATS_REQUEST), (payload, ctx) ->
+            SuperwarsNetwork.decodePayload(payload.data(), buf -> new StatsRequest(buf.readUtf(36), SuperwarsNetwork.readStrictBoolean(buf)))
+                .ifPresent(request -> {
+                    final UUID targetId;
+                    try {
+                        targetId = UUID.fromString(request.targetUuid());
+                    } catch (IllegalArgumentException malformedUuid) {
+                        return;
+                    }
+                    if (!targetId.toString().equalsIgnoreCase(request.targetUuid())) return;
+
+                    ServerPlayer requester = ctx.player();
+                    ctx.server().execute(() -> {
+                        if (request.adminView() && !net.samplecraft.superwars.permission.provider.VanillaPermissionProvider
+                                .hasVanillaCommandLevel(requester.permissions(), 2)) {
+                            requester.sendSystemMessage(Component.literal("§cInsufficient permissions."));
+                            return;
+                        }
+                        Optional<PlayerStatsRow> rowOpt = PlayerStatsTable.get(targetId.toString());
+                        if (rowOpt.isEmpty()) {
+                            requester.sendSystemMessage(Component.literal("§cNo stats found."));
+                            return;
+                        }
+                        PlayerStatsRow row = rowOpt.get();
+                        int totalPlayers = PlayerStatsTable.getTotalPlayers();
+                        String formatted;
+                        if (request.adminView()) {
+                            boolean locked = QuirkLockManager.isLocked(targetId);
+                            String lockMsg = QuirkLockManager.getLockReason(targetId);
+                            boolean banned = ModBanManager.isBanned(targetId);
+                            var banEntry = ModBanManager.getBanEntry(targetId).orElse(null);
+                            formatted = PlayerStatsFormatter.formatAdminView(row, totalPlayers, locked, lockMsg,
+                                banned, banEntry != null ? banEntry.reason() : "", banEntry);
+                        } else {
+                            formatted = PlayerStatsFormatter.formatPlayerView(row, totalPlayers);
+                        }
+                        sendStats(requester, STATS_RESPONSE, formatted, request.adminView());
+                    });
+                }));
+
+        ServerPlayNetworking.registerGlobalReceiver(SuperwarsNetwork.type(LEADERBOARD_REQUEST), (payload, ctx) ->
+            SuperwarsNetwork.decodePayload(payload.data(), buf -> new LeaderboardRequest(
+                    buf.readUtf(32), buf.readUtf(64), buf.readUtf(16), SuperwarsNetwork.readStrictBoolean(buf), buf.readInt()))
+                .ifPresent(request -> {
+                    int limit = Math.max(0, Math.min(request.limit(), 20));
+                    ServerPlayer requester = ctx.player();
+                    ctx.server().execute(() -> {
+                        List<PlayerStatsRow> rows = PlayerStatsTable.getTopBy(request.column(), limit);
+                        String formatted = PlayerStatsFormatter.formatLeaderboard(
+                            request.title(), request.column(), request.unit(), rows, request.divideByTen());
+                        FriendlyByteBuf resp = new FriendlyByteBuf(Unpooled.buffer());
+                        resp.writeUtf(formatted);
+                        SuperwarsNetwork.sendS2C(requester, LEADERBOARD_RESPONSE, resp);
+                    });
+                }));
     }
 
     private static void sendStats(ServerPlayer target, Identifier channel, String formatted, boolean adminView) {

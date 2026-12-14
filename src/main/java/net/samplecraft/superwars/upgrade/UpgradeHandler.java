@@ -56,7 +56,7 @@ public class UpgradeHandler {
 
     // ---- Quirk Level & Sub-Ability Upgrades ----
 
-    public static void handleQuirkUpgrade(ServerPlayer player, String type, int targetLevel) {
+    public static void handleQuirkUpgrade(ServerPlayer player, String type) {
         QuirkComponent qc = QuirkComponent.get(player);
         if (qc == null) return;
         Quirk quirk = qc.getQuirk();
@@ -105,7 +105,7 @@ public class UpgradeHandler {
 
     // ---- Universal Ability Upgrades ----
 
-    public static void handleUniversalUpgrade(ServerPlayer player, String abilityId, int targetLevel) {
+    public static void handleUniversalUpgrade(ServerPlayer player, String abilityId) {
         QuirkComponent qc = QuirkComponent.get(player);
         if (qc == null) return;
 

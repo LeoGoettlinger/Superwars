@@ -603,7 +603,7 @@ public class QuestMenuScreen extends Screen {
         if (quirkLevel < 10) {
             int cost = levelCost(quirkLevel);
             addBtn("§e▲ Level Up Quirk  §8(" + cost + " MP)", y, () -> {
-                sendPkt(SuperwarsNetwork.QUIRK_UPGRADE_REQUEST, b -> { b.writeUtf("level"); b.writeInt(quirkLevel+1); });
+                sendPkt(SuperwarsNetwork.QUIRK_UPGRADE_REQUEST, b -> b.writeUtf("level"));
                 onClose();
             });
             y += 20;
@@ -614,7 +614,7 @@ public class QuestMenuScreen extends Screen {
                 if (quirkLevel >= sa.getRequiredLevel()) {
                     final String saId = sa.getId();
                     addBtn("§a▲ " + sa.getDisplayName() + "  §8(80 MP)", y, () -> {
-                        sendPkt(SuperwarsNetwork.QUIRK_UPGRADE_REQUEST, b -> { b.writeUtf(saId); b.writeInt(2); });
+                        sendPkt(SuperwarsNetwork.QUIRK_UPGRADE_REQUEST, b -> b.writeUtf(saId));
                         onClose();
                     });
                     y += 18;
@@ -628,7 +628,7 @@ public class QuestMenuScreen extends Screen {
         for (var ability : AbilityRegistry.getAll()) {
             if (y + 16 > pY+pH-22) break;
             addBtn("§d▲ Unlock " + ability.getDisplayName() + "  §8(" + ability.getUnlockCost() + " MP)", y, () -> {
-                sendPkt(SuperwarsNetwork.UA_UPGRADE_REQUEST, b -> { b.writeUtf(ability.getId()); b.writeInt(1); });
+                sendPkt(SuperwarsNetwork.UA_UPGRADE_REQUEST, b -> b.writeUtf(ability.getId()));
                 onClose();
             });
             y += 18;

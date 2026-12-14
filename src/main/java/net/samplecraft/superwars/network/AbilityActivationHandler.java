@@ -11,6 +11,7 @@ import net.samplecraft.superwars.registry.QuirkRegistry;
 import net.samplecraft.superwars.quirk.impl.ErasureQuirk;
 
 import java.util.List;
+import java.util.OptionalInt;
 
 /**
  * Handles all ability activations triggered by client keybinds.
@@ -18,12 +19,21 @@ import java.util.List;
  */
 public class AbilityActivationHandler {
 
+    /** Processes a key edge using only the server's own tick counter. */
+    public static void handleInput(ServerPlayer player, String abilityType, boolean pressed, int serverTick) {
+        if (pressed) {
+            AbilityChargeTracker.start(player.getUUID(), abilityType, serverTick);
+            return;
+        }
+        OptionalInt held = AbilityChargeTracker.finish(player.getUUID(), abilityType, serverTick);
+        held.ifPresent(ticks -> handle(player, abilityType, ticks));
+    }
+
     /**
      * @param abilityType "primary", "sub0"-"sub3", "ua0"-"ua4"
-     * @param abilityId   specific ID (quirk or universal ability ID)
-     * @param held        ticks key was held (0 = tap)
+     * @param held        server-observed ticks key was held (0 = tap)
      */
-    public static void handle(ServerPlayer player, String abilityType, String abilityId, int held) {
+    private static void handle(ServerPlayer player, String abilityType, int held) {
         QuirkComponent component = QuirkComponent.get(player);
         if (component == null) return;
 

@@ -147,6 +147,7 @@ public class SuperwarsClient implements ClientModInitializer {
                 boolean pressed = kb.isDown();
 
                 if (pressed) {
+                    if (!PREV_STATE[i]) sendAbilityInput(i, true);
                     HOLD_TICKS[i]++;
 
                     // Update charge HUD for chargeable abilities
@@ -171,17 +172,20 @@ public class SuperwarsClient implements ClientModInitializer {
                     // Client-side animation hints
                     applyClientAnimation(i, held);
 
-                    // Send to server
-                    var buf = new FriendlyByteBuf(Unpooled.buffer());
-                    buf.writeUtf(ABILITY_TYPES[i]);
-                    buf.writeUtf("");
-                    buf.writeInt(held);
-                    ClientPlayNetworking.send(SuperwarsNetwork.payload(SuperwarsNetwork.ABILITY_ACTIVATE, buf));
+                    // The server measures this interval from its own observed key-down edge.
+                    sendAbilityInput(i, false);
                 }
 
                 PREV_STATE[i] = pressed;
             }
         });
+    }
+
+    private void sendAbilityInput(int abilityIndex, boolean pressed) {
+        var buf = new FriendlyByteBuf(Unpooled.buffer());
+        buf.writeUtf(ABILITY_TYPES[abilityIndex]);
+        buf.writeBoolean(pressed);
+        ClientPlayNetworking.send(SuperwarsNetwork.payload(SuperwarsNetwork.ABILITY_ACTIVATE, buf));
     }
 
     private int getMaxChargeTicks(int abilityIndex) {

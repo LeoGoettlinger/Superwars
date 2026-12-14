@@ -108,10 +108,19 @@ tasks.register('verifyPlayerStatsQueryGuards', JavaExec) {
     mainClass = 'net.samplecraft.superwars.database.PlayerStatsQueryGuardSelfTest'
 }
 
+tasks.register('verifyAbilityChargeTracking', JavaExec) {
+    group = 'verification'
+    description = 'Checks that ability charge durations are derived from server-observed input.'
+    dependsOn tasks.named('testClasses')
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'net.samplecraft.superwars.network.AbilityChargeTrackerSelfTest'
+}
+
 tasks.named('check') {
     dependsOn tasks.named('verifyIntegratedWorldExecutorLifecycle')
     dependsOn tasks.named('verifyWorldStateCleanup')
     dependsOn tasks.named('verifyPlayerStatsQueryGuards')
+    dependsOn tasks.named('verifyAbilityChargeTracking')
 }
 
 java {
