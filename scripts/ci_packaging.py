@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import json
+import struct
 import sys
+import zlib
 import zipfile
 from pathlib import Path
 
@@ -18,6 +20,147 @@ EXPECTED_RUNTIME_DEPENDENCIES = {
     "jedis": "redis/clients/jedis/Jedis.class",
     "commons-pool2": POOL_CLASS,
 }
+
+
+def read_json_archive(archive: zipfile.ZipFile, path: str) -> object:
+    try:
+        return json.loads(archive.read(path))
+    except (KeyError, json.JSONDecodeError, UnicodeDecodeError) as exc:
+        raise AssertionError(f"Packaged JSON resource is missing or invalid: {path}: {exc}") from exc
+
+
+def verify_png_archive(archive: zipfile.ZipFile, path: str) -> None:
+    data = archive.read(path)
+    signature = b"\x89PNG\r\n\x1a\n"
+    if not data.startswith(signature):
+        raise AssertionError(f"Packaged PNG has an invalid signature: {path}")
+
+    position = len(signature)
+    image_data = bytearray()
+    width = height = bit_depth = color_type = interlace = None
+    seen_iend = False
+    chunk_index = 0
+    while position + 12 <= len(data):
+        length = struct.unpack_from(">I", data, position)[0]
+        end = position + 12 + length
+        if end > len(data):
+            raise AssertionError(f"Packaged PNG has a truncated chunk: {path}")
+        chunk_type = data[position + 4:position + 8]
+        chunk_data = data[position + 8:position + 8 + length]
+        expected_crc = struct.unpack_from(">I", data, position + 8 + length)[0]
+        actual_crc = zlib.crc32(chunk_type + chunk_data) & 0xFFFFFFFF
+        if actual_crc != expected_crc:
+            raise AssertionError(f"Packaged PNG has a CRC error in {chunk_type!r}: {path}")
+
+        if chunk_index == 0:
+            if chunk_type != b"IHDR" or length != 13:
+                raise AssertionError(f"Packaged PNG does not start with a valid IHDR: {path}")
+            width, height, bit_depth, color_type, compression, filtering, interlace = struct.unpack(
+                ">IIBBBBB", chunk_data
+            )
+            if width == 0 or height == 0 or compression != 0 or filtering != 0 or interlace not in (0, 1):
+                raise AssertionError(f"Packaged PNG has invalid IHDR values: {path}")
+        elif chunk_type == b"IHDR":
+            raise AssertionError(f"Packaged PNG contains multiple IHDR chunks: {path}")
+
+        if chunk_type == b"IDAT":
+            image_data.extend(chunk_data)
+        elif chunk_type == b"IEND":
+            if length != 0:
+                raise AssertionError(f"Packaged PNG has a nonempty IEND chunk: {path}")
+            seen_iend = True
+            position = end
+            break
+
+        position = end
+        chunk_index += 1
+
+    if not seen_iend or position != len(data) or not image_data:
+        raise AssertionError(f"Packaged PNG is missing image data/IEND or has trailing bytes: {path}")
+    try:
+        decoded = zlib.decompress(image_data)
+    except zlib.error as exc:
+        raise AssertionError(f"Packaged PNG image data cannot be decompressed: {path}: {exc}") from exc
+
+    channels_by_color_type = {0: 1, 2: 3, 3: 1, 4: 2, 6: 4}
+    valid_depths = {0: (1, 2, 4, 8, 16), 2: (8, 16), 3: (1, 2, 4, 8),
+                    4: (8, 16), 6: (8, 16)}
+    channels = channels_by_color_type.get(color_type)
+    if channels is None or bit_depth not in valid_depths[color_type]:
+        raise AssertionError(f"Packaged PNG has invalid color type/bit depth: {path}")
+
+    def pass_size(pass_width: int, pass_height: int) -> int:
+        row_bytes = (pass_width * channels * bit_depth + 7) // 8
+        return pass_height * (1 + row_bytes)
+
+    if interlace == 0:
+        expected_size = pass_size(width, height)
+    else:
+        expected_size = 0
+        for start_x, start_y, step_x, step_y in (
+            (0, 0, 8, 8), (4, 0, 8, 8), (0, 4, 4, 8),
+            (2, 0, 4, 4), (0, 2, 2, 4), (1, 0, 2, 2), (0, 1, 1, 2),
+        ):
+            pass_width = max(0, (width - start_x + step_x - 1) // step_x)
+            pass_height = max(0, (height - start_y + step_y - 1) // step_y)
+            if pass_width and pass_height:
+                expected_size += pass_size(pass_width, pass_height)
+    if len(decoded) != expected_size:
+        raise AssertionError(
+            f"Packaged PNG has an invalid decompressed size ({len(decoded)} != {expected_size}): {path}"
+        )
+
+
+def verify_fabric_metadata(mod: zipfile.ZipFile, entries: set[str]) -> int:
+    metadata = read_json_archive(mod, "fabric.mod.json")
+    if not isinstance(metadata, dict) or metadata.get("id") != "superwars":
+        raise AssertionError("fabric.mod.json must be a JSON object with mod id 'superwars'")
+
+    for resource_key in ("icon", "accessWidener"):
+        resource = metadata.get(resource_key)
+        if isinstance(resource, str) and resource not in entries:
+            raise AssertionError(f"fabric.mod.json references missing {resource_key}: {resource}")
+
+    checked_mixins = 0
+    for item in metadata.get("mixins", []):
+        config_path = item if isinstance(item, str) else item.get("config") if isinstance(item, dict) else None
+        if not isinstance(config_path, str) or config_path not in entries:
+            raise AssertionError(f"fabric.mod.json references missing/invalid mixin config: {item!r}")
+        config = read_json_archive(mod, config_path)
+        if not isinstance(config, dict):
+            raise AssertionError(f"Mixin config must be a JSON object: {config_path}")
+        package = config.get("package", "")
+        if not isinstance(package, str):
+            raise AssertionError(f"Mixin config package must be a string: {config_path}")
+        for group in ("mixins", "client", "server"):
+            class_names = config.get(group, [])
+            if not isinstance(class_names, list):
+                raise AssertionError(f"Mixin config '{group}' must be a list: {config_path}")
+            for class_name in class_names:
+                if not isinstance(class_name, str) or not class_name:
+                    raise AssertionError(f"Invalid mixin class in {config_path}: {class_name!r}")
+                qualified_name = class_name if "." in class_name else f"{package}.{class_name}"
+                class_path = qualified_name.replace(".", "/") + ".class"
+                if class_path not in entries:
+                    raise AssertionError(
+                        f"Mixin config {config_path} references missing class {qualified_name}"
+                    )
+                checked_mixins += 1
+
+    checked_entrypoints = 0
+    for entrypoint_type, definitions in metadata.get("entrypoints", {}).items():
+        if not isinstance(definitions, list):
+            raise AssertionError(f"Fabric entrypoint '{entrypoint_type}' must be a list")
+        for definition in definitions:
+            class_name = definition.get("value") if isinstance(definition, dict) else definition
+            if not isinstance(class_name, str) or not class_name:
+                raise AssertionError(f"Invalid Fabric entrypoint for '{entrypoint_type}': {definition!r}")
+            class_path = class_name.replace(".", "/") + ".class"
+            if class_path not in entries:
+                raise AssertionError(f"Fabric entrypoint class is missing from JAR: {class_name}")
+            checked_entrypoints += 1
+
+    return checked_mixins + checked_entrypoints
 
 
 def main() -> int:
@@ -42,7 +185,16 @@ def main() -> int:
         if "assets/superwars/sounds.json" in entries:
             raise AssertionError("The invalid, unused Superwars sounds.json is still packaged")
 
-        fabric_metadata = json.loads(mod.read("fabric.mod.json"))
+        packaged_json = sorted(name for name in entries if name.endswith(".json"))
+        for json_path in packaged_json:
+            read_json_archive(mod, json_path)
+
+        packaged_pngs = sorted(name for name in entries if name.lower().endswith(".png"))
+        for png_path in packaged_pngs:
+            verify_png_archive(mod, png_path)
+
+        fabric_metadata = read_json_archive(mod, "fabric.mod.json")
+        checked_startup_classes = verify_fabric_metadata(mod, entries)
         declared_paths = {
             item.get("file") for item in fabric_metadata.get("jars", [])
             if isinstance(item, dict) and isinstance(item.get("file"), str)
@@ -98,8 +250,10 @@ def main() -> int:
             raise AssertionError(f"Runtime JAR is missing required resources: {sorted(missing_resources)}")
 
     print(
-        f"PASS: {runtime_jar.name} has valid CRCs; all {len(nested_paths)} nested libraries "
-        "are declared, valid archives with required driver/pool classes; invalid sound metadata is absent"
+        f"PASS: {runtime_jar.name} has valid CRCs; parsed {len(packaged_json)} JSON resources; "
+        f"validated {len(packaged_pngs)} PNG images; checked {checked_startup_classes} "
+        f"Fabric entrypoint/mixin classes; all {len(nested_paths)} nested libraries are declared "
+        "valid archives with required driver/pool classes; invalid sound metadata is absent"
     )
     return 0
 
