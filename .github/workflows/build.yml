@@ -176,7 +176,7 @@ jobs:
 
       - name: Upload smoke-test logs
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: superwars-smoke-logs-${{ github.sha }}
           path: |
@@ -188,7 +188,7 @@ jobs:
           retention-days: 7
 
       - name: Upload build artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: superwars-${{ github.sha }}
           path: build/libs/*.jar
@@ -224,7 +224,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Download built jars
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v5
         with:
           name: superwars-${{ github.sha }}
           path: release-artifacts
