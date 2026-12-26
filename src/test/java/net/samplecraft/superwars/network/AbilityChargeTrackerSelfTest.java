@@ -10,13 +10,16 @@ import net.samplecraft.superwars.quirk.impl.BrainwashingQuirk;
 import net.samplecraft.superwars.quirk.impl.ClonesQuirk;
 
 import java.util.OptionalInt;
+import java.util.Random;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /** Regression tests for server-authoritative timing, request guards, and sub-ability tiers. */
 public final class AbilityChargeTrackerSelfTest {
     private AbilityChargeTrackerSelfTest() {}
 
-    public static void main(String[] args) {
+    public static void main(String[] args) throws InterruptedException {
         UUID first = UUID.randomUUID();
         UUID second = UUID.randomUUID();
 
@@ -36,6 +39,7 @@ public final class AbilityChargeTrackerSelfTest {
             "Oversize payloads must be rejected");
         require(SuperwarsNetwork.decodePayload(new byte[0], buf -> true).orElse(false),
             "An exactly empty payload must be accepted for the quest-menu request");
+        verifyMalformedPayloadFuzz();
         require(!AbilityChargeTracker.start(first, "not-an-ability", 10),
             "Unknown ability types must not allocate hold state");
 
@@ -68,6 +72,7 @@ public final class AbilityChargeTrackerSelfTest {
         require(limiter.tryAcquire(second, 1_001), "Request cooldowns must be isolated by player");
         limiter.clear(first);
         require(limiter.tryAcquire(first, 1_501), "Disconnect cleanup must clear request cooldown state");
+        verifyConcurrentRateLimiter(first);
 
         int[] actions = {0};
         int[] fallbackCooldowns = {0};
@@ -162,6 +167,65 @@ public final class AbilityChargeTrackerSelfTest {
             "All Universal Abilities need individual permission nodes; unknown IDs fail closed");
 
         System.out.println("PASS: ability timing, limits, cooldowns, permissions, and real sub-ability tiers are validated");
+    }
+
+    private static void verifyMalformedPayloadFuzz() {
+        Random random = new Random(0x5355504552574152L);
+        int attempts = 8_000;
+        for (int i = 0; i < attempts; i++) {
+            byte[] payload = new byte[random.nextInt(514)];
+            random.nextBytes(payload);
+            // Random/truncated/malformed UTF-8, booleans, and integers must never escape the decoder.
+            SuperwarsNetwork.decodePayload(payload, buf -> {
+                String text = buf.readUtf(128);
+                boolean flag = SuperwarsNetwork.readStrictBoolean(buf);
+                int value = buf.readInt();
+                return text.length() + (flag ? 1 : 0) + value;
+            });
+        }
+
+        for (int value = 0; value <= 255; value++) {
+            var decoded = SuperwarsNetwork.decodePayload(new byte[]{(byte) value},
+                SuperwarsNetwork::readStrictBoolean);
+            require(decoded.isPresent() == (value <= 1),
+                "Strict boolean parser must accept exactly the two canonical byte values");
+        }
+        System.out.println("PASS: " + attempts + " deterministic malformed network payloads rejected safely");
+    }
+
+    private static void verifyConcurrentRateLimiter(UUID playerId) throws InterruptedException {
+        int contenders = 48;
+        RequestRateLimiter limiter = new RequestRateLimiter(500);
+        CountDownLatch ready = new CountDownLatch(contenders);
+        CountDownLatch start = new CountDownLatch(1);
+        AtomicInteger accepted = new AtomicInteger();
+        Thread[] threads = new Thread[contenders];
+        for (int i = 0; i < contenders; i++) {
+            threads[i] = new Thread(() -> {
+                ready.countDown();
+                try {
+                    start.await();
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    return;
+                }
+                if (limiter.tryAcquire(playerId, 10_000)) accepted.incrementAndGet();
+            }, "superwars-rate-limit-test-" + i);
+            threads[i].start();
+        }
+        ready.await();
+        start.countDown();
+        for (Thread thread : threads) thread.join();
+        require(accepted.get() == 1,
+            "Concurrent requests for one player must allow exactly one request in the cooldown window");
+
+        RequestRateLimiter rollover = new RequestRateLimiter(500);
+        require(rollover.tryAcquire(playerId, Long.MAX_VALUE - 100), "First request near nanoTime rollover should pass");
+        require(!rollover.tryAcquire(playerId, Long.MIN_VALUE + 100),
+            "A short interval crossing nanoTime rollover must still be rate limited");
+        require(rollover.tryAcquire(playerId, Long.MIN_VALUE + 600),
+            "A request after the interval across nanoTime rollover should pass");
+        System.out.println("PASS: concurrent and nanoTime-rollover request throttling");
     }
 
     private static void expectTicks(OptionalInt actual, int expected, String message) {
