@@ -4,10 +4,12 @@ import net.minecraft.server.level.ServerPlayer;
 import net.samplecraft.superwars.component.QuirkComponent;
 import net.samplecraft.superwars.permission.SuperwarsPermission;
 import net.samplecraft.superwars.permission.UniversalAbilityPermissions;
+import net.samplecraft.superwars.quirk.base.Quirk;
 import net.samplecraft.superwars.quirk.base.SubAbility;
 import net.samplecraft.superwars.quirk.base.SubAbilityCooldownPolicy;
 import net.samplecraft.superwars.quirk.impl.BrainwashingQuirk;
 import net.samplecraft.superwars.quirk.impl.ClonesQuirk;
+import net.samplecraft.superwars.registry.QuirkRegistry;
 
 import java.util.OptionalInt;
 import java.util.Random;
@@ -158,6 +160,8 @@ public final class AbilityChargeTrackerSelfTest {
                 && extendedBrainwash.getCooldownTicks(3) == 200,
             "Extended Brainwash must retain its cooldown at upgraded tiers");
 
+        verifyAllRegisteredSubAbilityTiers();
+
         require(SuperwarsPermission.UNIVERSAL_RASENGAN.equals(UniversalAbilityPermissions.nodeFor("rasengan"))
                 && SuperwarsPermission.UNIVERSAL_CHIDORI.equals(UniversalAbilityPermissions.nodeFor("chidori"))
                 && SuperwarsPermission.UNIVERSAL_SHADOW_CLONE.equals(UniversalAbilityPermissions.nodeFor("shadow_clone"))
@@ -167,6 +171,40 @@ public final class AbilityChargeTrackerSelfTest {
             "All Universal Abilities need individual permission nodes; unknown IDs fail closed");
 
         System.out.println("PASS: ability timing, limits, cooldowns, permissions, and real sub-ability tiers are validated");
+    }
+
+    private static void verifyAllRegisteredSubAbilityTiers() {
+        QuirkRegistry.register();
+        require(QuirkRegistry.getCount() == 52,
+            "The test registry must contain every playable Quirk before checking ability configs");
+        int checkedAbilities = 0;
+        for (Quirk quirk : QuirkRegistry.getAll()) {
+            java.util.Set<String> ids = new java.util.HashSet<>();
+            java.util.Set<Integer> slots = new java.util.HashSet<>();
+            for (SubAbility ability : quirk.getSubAbilities()) {
+                require(ability.getId() != null && !ability.getId().isBlank() && ids.add(ability.getId()),
+                    "Sub-ability IDs must be non-empty and unique within " + quirk.getId());
+                require(ability.getId().getBytes(java.nio.charset.StandardCharsets.UTF_8).length <= 32,
+                    "Sub-ability IDs must fit the network upgrade payload limit: " + ability.getId());
+                require(ability.getSlotIndex() >= 0 && ability.getSlotIndex() <= 3
+                        && slots.add(ability.getSlotIndex()),
+                    "Sub-ability slots must be unique and map to one of the four keys: " + quirk.getId());
+                require(ability.getRequiredLevel() >= 1 && ability.getRequiredLevel() <= 10,
+                    "Sub-ability unlock levels must be in the supported Quirk level range: " + ability.getId());
+                for (int level = 1; level <= 3; level++) {
+                    float manaCost = ability.getManaCost(level);
+                    require(Float.isFinite(manaCost) && manaCost >= 0,
+                        "Mana costs must be finite and non-negative: " + quirk.getId() + "/" + ability.getId());
+                    require(ability.getCooldownTicks(level) >= 0,
+                        "Cooldowns must be non-negative: " + quirk.getId() + "/" + ability.getId());
+                    require(ability.getMpUpgradeCost(level) >= 0,
+                        "Upgrade costs must be non-negative: " + quirk.getId() + "/" + ability.getId());
+                }
+                checkedAbilities++;
+            }
+        }
+        require(checkedAbilities > 0, "The Quirk registry must expose playable sub-abilities");
+        System.out.println("PASS: all " + checkedAbilities + " sub-abilities across 52 Quirks have valid IDs, slots, and upgrade tiers");
     }
 
     private static void verifyMalformedPayloadFuzz() {
