@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import struct
 import sys
 import zlib
@@ -111,6 +112,72 @@ def verify_png_archive(archive: zipfile.ZipFile, path: str) -> None:
         )
 
 
+def verify_resource_references(mod: zipfile.ZipFile, entries: set[str]) -> int:
+    checked = 0
+
+    def local_asset_path(identifier: str, folder: str, suffix: str) -> str | None:
+        namespace, separator, path = identifier.partition(":")
+        if not separator:
+            namespace, path = "minecraft", identifier
+        if namespace != "superwars":
+            return None  # Vanilla and dependency assets are not embedded in this mod JAR.
+        if not path or path.startswith("/") or ".." in path.split("/"):
+            raise AssertionError(f"Invalid local resource identifier: {identifier}")
+        return f"assets/{namespace}/{folder}/{path}{suffix}"
+
+    for path in sorted(entries):
+        if not path.startswith("assets/superwars/") or not path.endswith(".json"):
+            continue
+        data = read_json_archive(mod, path)
+        if not isinstance(data, dict):
+            continue
+
+        if "/models/" in path:
+            parent = data.get("parent")
+            if isinstance(parent, str):
+                parent_path = local_asset_path(parent, "models", ".json")
+                if parent_path:
+                    if parent_path not in entries:
+                        raise AssertionError(f"Model {path} references missing parent model {parent_path}")
+                    checked += 1
+            textures = data.get("textures", {})
+            if not isinstance(textures, dict):
+                raise AssertionError(f"Model textures must be an object: {path}")
+            for texture in textures.values():
+                if not isinstance(texture, str) or texture.startswith("#"):
+                    continue
+                texture_path = local_asset_path(texture, "textures", ".png")
+                if texture_path and texture_path not in entries:
+                    raise AssertionError(f"Model {path} references missing texture {texture_path}")
+                if texture_path:
+                    checked += 1
+
+        if "/particles/" in path:
+            textures = data.get("textures", [])
+            if not isinstance(textures, list):
+                raise AssertionError(f"Particle textures must be a list: {path}")
+            for texture in textures:
+                if not isinstance(texture, str):
+                    raise AssertionError(f"Invalid particle texture reference in {path}: {texture!r}")
+                texture_path = local_asset_path(texture, "textures/particle", ".png")
+                if texture_path and texture_path not in entries:
+                    raise AssertionError(f"Particle {path} references missing texture {texture_path}")
+                if texture_path:
+                    checked += 1
+
+    for source_path in (ROOT / "src").rglob("*.java"):
+        source = source_path.read_text(encoding="utf-8")
+        for texture in re.findall(r'\btextures/([^"\s]+\.png)\b', source):
+            resource_path = f"assets/superwars/textures/{texture}"
+            if resource_path not in entries:
+                raise AssertionError(
+                    f"Java source {source_path.relative_to(ROOT)} references missing texture {resource_path}"
+                )
+            checked += 1
+
+    return checked
+
+
 def verify_fabric_metadata(mod: zipfile.ZipFile, entries: set[str]) -> int:
     metadata = read_json_archive(mod, "fabric.mod.json")
     if not isinstance(metadata, dict) or metadata.get("id") != "superwars":
@@ -195,6 +262,7 @@ def main() -> int:
 
         fabric_metadata = read_json_archive(mod, "fabric.mod.json")
         checked_startup_classes = verify_fabric_metadata(mod, entries)
+        checked_resource_references = verify_resource_references(mod, entries)
         declared_paths = {
             item.get("file") for item in fabric_metadata.get("jars", [])
             if isinstance(item, dict) and isinstance(item.get("file"), str)
@@ -251,7 +319,8 @@ def main() -> int:
 
     print(
         f"PASS: {runtime_jar.name} has valid CRCs; parsed {len(packaged_json)} JSON resources; "
-        f"validated {len(packaged_pngs)} PNG images; checked {checked_startup_classes} "
+        f"validated {len(packaged_pngs)} PNG images; resolved {checked_resource_references} "
+        f"local model/particle/Java texture references; checked {checked_startup_classes} "
         f"Fabric entrypoint/mixin classes; all {len(nested_paths)} nested libraries are declared "
         "valid archives with required driver/pool classes; invalid sound metadata is absent"
     )
