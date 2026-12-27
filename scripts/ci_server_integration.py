@@ -21,6 +21,7 @@ RCON_PORT = 25575
 STARTUP_TIMEOUT = 180
 RCON_TIMEOUT = 45
 STOP_TIMEOUT = 45
+CONFIG_DIRS = (RUN_DIR / "config" / "superwars", ROOT / "config" / "superwars")
 
 
 class Rcon:
@@ -98,8 +99,47 @@ def connect_rcon(proc: subprocess.Popen[bytes], password: str) -> Rcon:
     raise TimeoutError(f"RCON did not become available: {last_error}")
 
 
+def write_invalid_config_probe(config_dir: Path) -> None:
+    config_dir.mkdir(parents=True, exist_ok=True)
+    probes = {
+        "database.json": {"type": "not_a_backend"},
+        "mana.json": {"base_max_mana": 5, "base_regen_per_second": 101},
+        "quests.json": {"daily_quest_count": 0, "daily_reset_time_utc": "24:00"},
+        "balance.json": {"mp_reward_multiplier": 0},
+        "permissions.json": {"default_admin_op_level": 8},
+    }
+    for filename, values in probes.items():
+        (config_dir / filename).write_text(json.dumps(values) + "\n", encoding="utf-8")
+
+
+def normalized_config(config_dir: Path) -> bool:
+    try:
+        mana = json.loads((config_dir / "mana.json").read_text(encoding="utf-8"))
+        quests = json.loads((config_dir / "quests.json").read_text(encoding="utf-8"))
+        balance = json.loads((config_dir / "balance.json").read_text(encoding="utf-8"))
+        permissions = json.loads((config_dir / "permissions.json").read_text(encoding="utf-8"))
+        database = json.loads((config_dir / "database.json").read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return False
+    return (
+        mana.get("base_max_mana") == 100
+        and mana.get("base_regen_per_second") == 2
+        and quests.get("daily_quest_count") == 4
+        and quests.get("daily_reset_time_utc") == "06:00"
+        and balance.get("mp_reward_multiplier") == 1
+        and permissions.get("default_admin_op_level") == 2
+        and database.get("type") == "sqlite"
+    )
+
+
+def find_normalized_config_dir() -> Path | None:
+    return next((directory for directory in CONFIG_DIRS if normalized_config(directory)), None)
+
+
 def write_test_server_files(password: str) -> None:
     RUN_DIR.mkdir(exist_ok=True)
+    for config_dir in CONFIG_DIRS:
+        write_invalid_config_probe(config_dir)
     (RUN_DIR / "eula.txt").write_text("eula=true\n", encoding="utf-8")
     (RUN_DIR / "server.properties").write_text(
         "motd=Superwars CI integration test\n"
@@ -136,6 +176,12 @@ def main() -> int:
             wait_for_log(process, "[DB] All six database tables, columns, and SQL smoke checks verified.", 30)
             wait_for_log(process, "[DB] SQLite database ready.", 30)
             wait_for_log(process, "SUPERWARS V3 READY", 30)
+            active_config_dir = find_normalized_config_dir()
+            if active_config_dir is None:
+                raise AssertionError(
+                    "Server started without persisting normalized mana, quest, and balance config values"
+                )
+            print(f"PASS: startup sanitized invalid config values in {active_config_dir}", flush=True)
             rcon = connect_rcon(process, password)
 
             # Exercise initialized mod command handlers and the SQLite status path.
@@ -151,9 +197,13 @@ def main() -> int:
             dummy_help = rcon.command("training list")
             if "Training Dummy Types" not in dummy_help or "Usage:" not in dummy_help:
                 raise AssertionError(f"Training command registration failed: {dummy_help!r}")
+            write_invalid_config_probe(active_config_dir)
             reload_status = rcon.command("superwars reload")
             if "configs reloaded" not in reload_status:
                 raise AssertionError(f"Config reload command failed: {reload_status!r}")
+            if not normalized_config(active_config_dir):
+                raise AssertionError("Runtime config reload did not sanitize and persist invalid config values")
+            print("PASS: runtime reload revalidated and persisted normalized config values", flush=True)
 
             # Exercise entity registration, Mob attributes, construction, and world insertion.
             for entity_id in ("training_dummy", "shadow_clone", "cannon"):

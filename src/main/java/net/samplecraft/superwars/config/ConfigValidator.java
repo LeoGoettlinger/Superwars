@@ -4,115 +4,114 @@ import net.samplecraft.superwars.SuperwarsMain;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
+import java.util.Set;
 
-/**
- * Validates the loaded SuperwarsConfig for sane values.
- * Called after every load/reload. Logs warnings for invalid values
- * and clamps them to safe defaults automatically.
- */
-public class ConfigValidator {
+/** Validates loaded configuration objects, replacing unsafe or unusable values with defaults. */
+public final class ConfigValidator {
+    private ConfigValidator() {}
 
-    public static List<String> validate(SuperwarsConfig cfg) {
+    public static List<String> validate(ManaConfig mana, BalanceConfig balance, QuestsConfig quests,
+                                        PerformanceConfig performance, PermissionsConfig permissions,
+                                        DatabaseConfig database) {
         List<String> warnings = new ArrayList<>();
-        // Validate DatabaseConfig type field
-        DatabaseConfig db = net.samplecraft.superwars.config.ConfigManager.getDatabase();
-        if (db != null) {
-            if (!java.util.Set.of("sqlite","mysql","mariadb").contains(db.type.toLowerCase())) {
-                warnings.add("database.type must be sqlite, mysql, or mariadb. Got: " + db.type + ". Defaulting to sqlite.");
-                db.type = "sqlite";
-            }
+
+        if (database.type == null || !Set.of("sqlite", "mysql", "mariadb")
+                .contains(database.type.toLowerCase(Locale.ROOT))) {
+            warnings.add("database.type must be sqlite, mysql, or mariadb. Defaulting to sqlite.");
+            database.type = "sqlite";
+        } else {
+            database.type = database.type.toLowerCase(Locale.ROOT);
         }
 
-        // Mana
-        if (cfg.baseMaxMana < 10 || cfg.baseMaxMana > 10000) {
+        if (!finiteInRange(mana.baseMaxMana, 10, 10_000)) {
             warnings.add("base_max_mana out of range [10-10000], clamping to 100.");
-            cfg.baseMaxMana = 100f;
+            mana.baseMaxMana = 100f;
         }
-        if (cfg.baseRegenPerSecond < 0 || cfg.baseRegenPerSecond > 100) {
+        if (!finiteInRange(mana.baseRegenPerSecond, 0, 100)) {
             warnings.add("base_regen_per_second out of range [0-100], clamping to 2.");
-            cfg.baseRegenPerSecond = 2f;
+            mana.baseRegenPerSecond = 2f;
         }
-        if (cfg.manaOnRespawnPercent < 0 || cfg.manaOnRespawnPercent > 100) {
-            warnings.add("mana_on_respawn_percent out of range [0-100], clamping to 50.");
-            cfg.manaOnRespawnPercent = 50f;
+        if (!finiteInRange(mana.respawnRestorePercent, 0, 100)) {
+            warnings.add("respawn_restore_percent out of range [0-100], clamping to 50.");
+            mana.respawnRestorePercent = 50f;
         }
-        if (cfg.manaDeathThreshold < 0 || cfg.manaDeathThreshold >= cfg.baseMaxMana) {
-            warnings.add("mana_death_threshold invalid, clamping to 10.");
-            cfg.manaDeathThreshold = 10f;
+        if (!Float.isFinite(mana.lockoutThreshold) || mana.lockoutThreshold < 0
+                || mana.lockoutThreshold >= mana.baseMaxMana) {
+            warnings.add("lockout_threshold invalid, clamping to 10 or less than maximum Mana.");
+            mana.lockoutThreshold = Math.min(10f, mana.baseMaxMana / 2f);
         }
 
-        // Quest timings
-        if (cfg.dailyQuestCount < 1 || cfg.dailyQuestCount > 20) {
+        if (quests.dailyQuestCount < 1 || quests.dailyQuestCount > 20) {
             warnings.add("daily_quest_count out of range [1-20], clamping to 4.");
-            cfg.dailyQuestCount = 4;
+            quests.dailyQuestCount = 4;
         }
-        if (cfg.weeklyQuestCount < 1 || cfg.weeklyQuestCount > 10) {
+        if (quests.weeklyQuestCount < 1 || quests.weeklyQuestCount > 10) {
             warnings.add("weekly_quest_count out of range [1-10], clamping to 2.");
-            cfg.weeklyQuestCount = 2;
+            quests.weeklyQuestCount = 2;
         }
-        if (cfg.streakBonusMp < 0 || cfg.streakBonusMp > 10000) {
+        if (quests.streakBonusMp < 0 || quests.streakBonusMp > 10_000) {
             warnings.add("streak_bonus_mp out of range, clamping to 20.");
-            cfg.streakBonusMp = 20;
+            quests.streakBonusMp = 20;
         }
-        if (cfg.mpMultiplier <= 0 || cfg.mpMultiplier > 100) {
-            warnings.add("mp_multiplier out of range (0-100], clamping to 1.0.");
-            cfg.mpMultiplier = 1.0f;
+        if (!finiteInRange(balance.mpRewardMultiplier, Float.MIN_VALUE, 100)) {
+            warnings.add("mp_reward_multiplier out of range (0-100], clamping to 1.0.");
+            balance.mpRewardMultiplier = 1.0f;
         }
 
-        // Balance multipliers
-        if (cfg.quirkDamageMultiplier <= 0 || cfg.quirkDamageMultiplier > 50) {
+        if (!finiteInRange(balance.quirkDamageMultiplier, Float.MIN_VALUE, 50)) {
             warnings.add("quirk_damage_multiplier out of range, clamping to 1.0.");
-            cfg.quirkDamageMultiplier = 1.0f;
+            balance.quirkDamageMultiplier = 1.0f;
         }
-        if (cfg.pvpCcDurationMultiplier < 0 || cfg.pvpCcDurationMultiplier > 1) {
+        if (!finiteInRange(balance.pvpCcDurationMultiplier, 0, 1)) {
             warnings.add("pvp_cc_duration_multiplier out of range [0-1], clamping to 0.5.");
-            cfg.pvpCcDurationMultiplier = 0.5f;
+            balance.pvpCcDurationMultiplier = 0.5f;
         }
-        if (cfg.cooldownMultiplier <= 0 || cfg.cooldownMultiplier > 10) {
+        if (!finiteInRange(balance.cooldownMultiplier, Float.MIN_VALUE, 10)) {
             warnings.add("cooldown_multiplier out of range, clamping to 1.0.");
-            cfg.cooldownMultiplier = 1.0f;
+            balance.cooldownMultiplier = 1.0f;
         }
 
-        // Performance
-        if (cfg.maxParticlesPerEffect < 1 || cfg.maxParticlesPerEffect > 500) {
+        if (performance.maxParticlesPerEffect < 1 || performance.maxParticlesPerEffect > 500) {
             warnings.add("max_particles_per_effect out of range [1-500], clamping to 80.");
-            cfg.maxParticlesPerEffect = 80;
+            performance.maxParticlesPerEffect = 80;
         }
-        if (cfg.maxClonesPerPlayer < 1 || cfg.maxClonesPerPlayer > 20) {
+        if (performance.maxClonesPerPlayer < 1 || performance.maxClonesPerPlayer > 20) {
             warnings.add("max_clones_per_player out of range [1-20], clamping to 4.");
-            cfg.maxClonesPerPlayer = 4;
+            performance.maxClonesPerPlayer = 4;
         }
-        if (cfg.maxClonesServerTotal < cfg.maxClonesPerPlayer) {
+        if (performance.maxClonesServerTotal < performance.maxClonesPerPlayer) {
             warnings.add("max_clones_server_total < max_clones_per_player, clamping to 40.");
-            cfg.maxClonesServerTotal = 40;
+            performance.maxClonesServerTotal = 40;
         }
 
-        // Time string validation
-        if (!isValidTimeString(cfg.dailyResetTimeUtc)) {
+        if (!isValidTimeString(quests.dailyResetTimeUtc)) {
             warnings.add("daily_reset_time_utc is invalid (expected HH:MM), defaulting to 06:00.");
-            cfg.dailyResetTimeUtc = "06:00";
+            quests.dailyResetTimeUtc = "06:00";
         }
 
-        // Permissions
-        if (cfg.opLevelRequired < 0 || cfg.opLevelRequired > 4) {
-            warnings.add("op_level_required out of range [0-4], clamping to 2.");
-            cfg.opLevelRequired = 2;
+        if (permissions.defaultAdminOpLevel < 0 || permissions.defaultAdminOpLevel > 4) {
+            warnings.add("default_admin_op_level out of range [0-4], clamping to 2.");
+            permissions.defaultAdminOpLevel = 2;
         }
 
         if (!warnings.isEmpty()) {
             SuperwarsMain.LOGGER.warn("Superwars config validation found {} issue(s):", warnings.size());
-            warnings.forEach(w -> SuperwarsMain.LOGGER.warn("  ⚠ {}", w));
+            warnings.forEach(warning -> SuperwarsMain.LOGGER.warn("  ⚠ {}", warning));
         } else {
             SuperwarsMain.LOGGER.info("Superwars config validation passed — all values OK.");
         }
-
         return warnings;
     }
 
-    private static boolean isValidTimeString(String s) {
-        if (s == null || !s.matches("\\d{2}:\\d{2}")) return false;
-        String[] parts = s.split(":");
-        int h = Integer.parseInt(parts[0]), m = Integer.parseInt(parts[1]);
-        return h >= 0 && h < 24 && m >= 0 && m < 60;
+    private static boolean finiteInRange(float value, float minimum, float maximum) {
+        return Float.isFinite(value) && value >= minimum && value <= maximum;
+    }
+
+    private static boolean isValidTimeString(String value) {
+        if (value == null || !value.matches("\\d{2}:\\d{2}")) return false;
+        int hour = Integer.parseInt(value.substring(0, 2));
+        int minute = Integer.parseInt(value.substring(3, 5));
+        return hour < 24 && minute < 60;
     }
 }

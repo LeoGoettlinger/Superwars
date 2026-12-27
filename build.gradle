@@ -116,11 +116,20 @@ tasks.register('verifyAbilityChargeTracking', JavaExec) {
     mainClass = 'net.samplecraft.superwars.network.AbilityChargeTrackerSelfTest'
 }
 
+tasks.register('verifyConfigurationValidation', JavaExec) {
+    group = 'verification'
+    description = 'Checks accepted config boundaries and recovery from malformed values.'
+    dependsOn tasks.named('testClasses')
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'net.samplecraft.superwars.config.ConfigValidatorSelfTest'
+}
+
 tasks.named('check') {
     dependsOn tasks.named('verifyIntegratedWorldExecutorLifecycle')
     dependsOn tasks.named('verifyWorldStateCleanup')
     dependsOn tasks.named('verifyPlayerStatsQueryGuards')
     dependsOn tasks.named('verifyAbilityChargeTracking')
+    dependsOn tasks.named('verifyConfigurationValidation')
 }
 
 java {

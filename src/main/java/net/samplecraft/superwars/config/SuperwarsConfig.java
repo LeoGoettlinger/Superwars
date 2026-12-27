@@ -150,6 +150,7 @@ public class SuperwarsConfig {
         QuestsConfig      q = ConfigManager.getQuests();
         DuelsConfig       d = ConfigManager.getDuels();
         PartyConfig       pa= ConfigManager.getParty();
+        PermissionsConfig permissions = ConfigManager.getPermissions();
 
         c.modEnabled                      = f.modEnabled;
         c.randomQuirkOnFirstJoin          = f.autoAssignQuirkOnJoin;
@@ -196,6 +197,6 @@ public class SuperwarsConfig {
 
         c.maxPartySize                    = pa.maxPartySize;
         c.partyMpBonusPerMemberPercent    = pa.mpBonusPercentPerMember;
-        c.opLevelRequired                 = 2; // always default
+        c.opLevelRequired                 = permissions.defaultAdminOpLevel;
     }
 }
