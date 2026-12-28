@@ -286,6 +286,9 @@ public final class ServerAbilityGameplayProbe {
     private static void verifyHomingPrimaryDamagesNearbyTarget(MinecraftServer server) {
         ServerLevel world = server.overworld();
         ServerPlayer player = fakePlayer(world, "homing-primary-target-damage");
+        // The server's spawn chunks are loaded at this height; the other probe players stay
+        // far above ground to avoid interacting with ambient entities during catalog sweeps.
+        player.setPos(0.5, 64.0, 0.5);
         Quirk homing = QuirkRegistry.get("homing");
         require(homing != null, "Homing must be registered before target-damage probing");
         QuirkComponent component = QuirkComponent.get(player);
@@ -306,7 +309,8 @@ public final class ServerAbilityGameplayProbe {
             "Homing primary must damage a nearby target using its sight-line or radius fallback");
         require(mana.getCurrentMana() < manaBefore && component.getCooldownTicks("primary") > 0,
             "A target-damaging Homing primary must spend Mana and start its cooldown");
-        cleanupNearbyEntities(world, player);
+        target.discard();
+        player.discard();
     }
 
     private static LivingEntity spawnCombatProbeTarget(ServerLevel world, ServerPlayer player) {
