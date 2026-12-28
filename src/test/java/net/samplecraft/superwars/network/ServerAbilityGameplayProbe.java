@@ -8,6 +8,10 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntitySpawnReason;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.phys.AABB;
 import net.samplecraft.superwars.SuperwarsMain;
 import net.samplecraft.superwars.ability.universal.UniversalAbility;
@@ -72,6 +76,7 @@ public final class ServerAbilityGameplayProbe {
                 primaryState.setQuirk(quirk.getId());
                 primaryState.setQuirkLevel(quirkLevel);
                 prepareMana(primaryPlayer);
+                spawnProbeTarget(world, primaryPlayer, 4.0);
                 primaryPlayer.tickCount = 1;
                 SuperwarsMain.LOGGER.info(
                     "[CI gameplay] Running Quirk primary {} at level {}.", quirk.getId(), quirkLevel);
@@ -99,6 +104,7 @@ public final class ServerAbilityGameplayProbe {
                     component.setQuirkLevel(10);
                     component.setSubAbilityLevel(subAbility.getId(), upgradeLevel);
                     ManaComponent mana = prepareMana(player);
+                    spawnProbeTarget(world, player, 4.0);
                     player.tickCount = 1;
                     try {
                         // Establish the Quirk's ordinary toggle/state when a sub-ability depends
@@ -134,6 +140,7 @@ public final class ServerAbilityGameplayProbe {
                 QuirkComponent component = QuirkComponent.get(player);
                 component.setUniversalAbilityLevel(ability.getId(), level);
                 ManaComponent mana = prepareMana(player);
+                spawnProbeTarget(world, player, 4.0);
                 player.tickCount = 1;
                 try {
                     int minimumCharge = minimumUniversalCharge(ability.getId());
@@ -195,6 +202,7 @@ public final class ServerAbilityGameplayProbe {
         component.setQuirk("hardening");
         component.setQuirkLevel(6);
 
+        LivingEntity dashTarget = spawnProbeTarget(server.overworld(), player, 1.0);
         Quirk hardening = QuirkRegistry.get("hardening");
         require(hardening != null, "Hardening must be present in the initialized Quirk registry");
         AbilityActivationHandler.handleInput(player, "primary", true, 100);
@@ -223,8 +231,11 @@ public final class ServerAbilityGameplayProbe {
             "Hardened Dash must retain numeric damage between activation and ticks");
 
         // This real ServerLevel tick previously cast the stored Float as a Double and crashed.
+        float dashTargetHealthBefore = dashTarget.getHealth();
         player.tickCount = 1;
         hardening.tickActive(player, component);
+        require(dashTarget.getHealth() < dashTargetHealthBefore,
+            "A dash collision must damage a nearby living target");
         require(Integer.valueOf(5).equals(component.getActiveData("hardened_dash_ticks")),
             "The first dash tick must process and decrement its active timer");
 
@@ -254,11 +265,15 @@ public final class ServerAbilityGameplayProbe {
         iceComponent.setQuirk(halfCold.getId());
         iceComponent.setQuirkLevel(10);
         ManaComponent iceMana = prepareMana(icePlayer);
+        LivingEntity iceTarget = spawnProbeTarget(world, icePlayer, 4.0);
+        float iceTargetHealth = iceTarget.getHealth();
         float iceBefore = iceMana.getCurrentMana();
         require(halfCold.activate(icePlayer, iceComponent, 19),
             "A 19-tick Half-Cold Half-Hot hold must select the tap/ice branch");
         require(iceBefore - iceMana.getCurrentMana() == 16f,
             "The tap/ice branch must consume its level-10 Mana cost");
+        require(iceTarget.getHealth() < iceTargetHealth && iceTarget.hasEffect(MobEffects.SLOWNESS),
+            "The tap/ice branch must damage and slow a target in its cone");
         cleanupNearbyEntities(world, icePlayer);
 
         ServerPlayer firePlayer = fakePlayer(world, "half-cold-fire-threshold");
@@ -266,11 +281,15 @@ public final class ServerAbilityGameplayProbe {
         fireComponent.setQuirk(halfCold.getId());
         fireComponent.setQuirkLevel(10);
         ManaComponent fireMana = prepareMana(firePlayer);
+        LivingEntity fireTarget = spawnProbeTarget(world, firePlayer, 4.0);
+        float fireTargetHealth = fireTarget.getHealth();
         float fireBefore = fireMana.getCurrentMana();
         require(halfCold.activate(firePlayer, fireComponent, 20),
             "A 20-tick Half-Cold Half-Hot hold must select the hold/fire branch");
         require(fireBefore - fireMana.getCurrentMana() == 18f,
             "The hold/fire branch must consume its distinct level-10 Mana cost");
+        require(fireTarget.getHealth() < fireTargetHealth && fireTarget.getRemainingFireTicks() > 0,
+            "The hold/fire branch must damage and ignite a target in its cone");
         cleanupNearbyEntities(world, firePlayer);
     }
 
@@ -285,6 +304,7 @@ public final class ServerAbilityGameplayProbe {
             .findFirst().orElseThrow(() -> new AssertionError("Homing Dead Eye was not registered"));
         component.setSubAbilityLevel(deadEye.getId(), 1);
         ManaComponent mana = prepareMana(player);
+        LivingEntity target = spawnProbeTarget(world, player, 6.0);
 
         AbilityActivationHandler.handleInput(player, "sub" + deadEye.getSlotIndex(), true, 100);
         AbilityActivationHandler.handleInput(player, "sub" + deadEye.getSlotIndex(), false, 139);
@@ -292,8 +312,13 @@ public final class ServerAbilityGameplayProbe {
                 && component.getCooldownTicks("sub_" + deadEye.getId()) == 0,
             "A 39-tick Dead Eye hold must fail without spending Mana or starting cooldown");
 
+        float targetHealthBefore = target.getHealth();
         AbilityActivationHandler.handleInput(player, "sub" + deadEye.getSlotIndex(), true, 200);
         AbilityActivationHandler.handleInput(player, "sub" + deadEye.getSlotIndex(), false, 240);
+        require(target.getHealth() < targetHealthBefore,
+            "A charged Dead Eye must damage the entity along the player's sight line");
+        require(target.hasEffect(MobEffects.SLOWNESS),
+            "A charged Dead Eye must apply its stun/slowness effect to the hit target");
         require(mana.getCurrentMana() < mana.getMaxMana(),
             "A server-measured 40-tick Dead Eye hold must reach activation and spend Mana");
         require(component.getCooldownTicks("sub_" + deadEye.getId()) > 0,
@@ -303,10 +328,24 @@ public final class ServerAbilityGameplayProbe {
         cleanupNearbyEntities(world, player);
     }
 
+    private static LivingEntity spawnProbeTarget(ServerLevel world, ServerPlayer player, double distance) {
+        LivingEntity target = EntityType.SHEEP.create(world, EntitySpawnReason.TRIGGERED);
+        require(target != null, "Minecraft must construct the combat target used by the gameplay probe");
+        target.setNoAi(true);
+        var maxHealth = target.getAttribute(Attributes.MAX_HEALTH);
+        if (maxHealth != null) maxHealth.setBaseValue(1_024.0);
+        target.setHealth(1_024.0f);
+        target.setPos(player.getX(), player.getY() + 1.0, player.getZ() + distance);
+        require(world.addFreshEntity(target), "The combat target must be inserted into the live ServerLevel");
+        return target;
+    }
+
     private static ServerPlayer fakePlayer(ServerLevel world, String label) {
         UUID uuid = UUID.nameUUIDFromBytes(label.getBytes(StandardCharsets.UTF_8));
         ServerPlayer player = FakePlayer.get(world, new GameProfile(uuid, "SuperwarsCI"));
         player.setPos(0.5, 200, 0.5);
+        player.setYRot(0f);
+        player.setXRot(0f);
         return player;
     }
 
