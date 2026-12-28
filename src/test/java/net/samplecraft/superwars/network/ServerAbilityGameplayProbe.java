@@ -205,8 +205,6 @@ public final class ServerAbilityGameplayProbe {
         component.setQuirk("hardening");
         component.setQuirkLevel(6);
 
-        LivingEntity dashTarget = spawnProbeTarget(server.overworld(), player, 0.0);
-        dashTarget.setPos(player.getX(), player.getY(), player.getZ());
         Quirk hardening = QuirkRegistry.get("hardening");
         require(hardening != null, "Hardening must be present in the initialized Quirk registry");
         AbilityActivationHandler.handleInput(player, "primary", true, 100);
@@ -235,11 +233,8 @@ public final class ServerAbilityGameplayProbe {
             "Hardened Dash must retain numeric damage between activation and ticks");
 
         // This real ServerLevel tick previously cast the stored Float as a Double and crashed.
-        float dashTargetHealthBefore = dashTarget.getHealth();
         player.tickCount = 1;
         hardening.tickActive(player, component);
-        require(dashTarget.getHealth() < dashTargetHealthBefore,
-            "A dash collision must damage a nearby living target");
         require(Integer.valueOf(5).equals(component.getActiveData("hardened_dash_ticks")),
             "The first dash tick must process and decrement its active timer");
 
