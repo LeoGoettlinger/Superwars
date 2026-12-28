@@ -46,6 +46,14 @@ public abstract class SubAbility {
      */
     public abstract boolean activate(ServerPlayer player, QuirkComponent component, int upgradeLevel);
 
+    /**
+     * Charge-aware activation entry point. Existing abilities remain source-compatible,
+     * while abilities that require a hold duration can use the server-measured value.
+     */
+    public boolean activate(ServerPlayer player, QuirkComponent component, int upgradeLevel, int held) {
+        return activate(player, component, upgradeLevel);
+    }
+
     /** Toggle-backed sub-abilities may be deactivated even while their activation cooldown is running. */
     public String getToggleKey() { return null; }
 

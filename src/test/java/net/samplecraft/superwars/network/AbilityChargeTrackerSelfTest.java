@@ -43,6 +43,7 @@ public final class AbilityChargeTrackerSelfTest {
             "An exactly empty payload must be accepted for the quest-menu request");
         verifyMalformedPayloadFuzz();
         verifyActiveNumericDataAccessors();
+        verifyChargeAwareSubAbilityEntryPoint();
         require(!AbilityChargeTracker.start(first, "not-an-ability", 10),
             "Unknown ability types must not allocate hold state");
 
@@ -206,6 +207,26 @@ public final class AbilityChargeTrackerSelfTest {
         }
         require(checkedAbilities > 0, "The Quirk registry must expose playable sub-abilities");
         System.out.println("PASS: all " + checkedAbilities + " sub-abilities across 52 Quirks have valid IDs, slots, and upgrade tiers");
+    }
+
+    private static void verifyChargeAwareSubAbilityEntryPoint() {
+        SubAbility chargeAbility = new SubAbility("charge_probe", "Charge Probe", "", 1, 0) {
+            @Override
+            public boolean activate(ServerPlayer player, QuirkComponent component, int level) {
+                return false; // A charged ability must not accidentally use this legacy path.
+            }
+
+            @Override
+            public boolean activate(ServerPlayer player, QuirkComponent component, int level, int held) {
+                return held >= 40;
+            }
+        };
+        require(!chargeAbility.activate(null, null, 1, 39)
+                && chargeAbility.activate(null, null, 1, 40),
+            "Sub-ability dispatch must expose the server-measured hold duration to charge-aware abilities");
+        require(!chargeAbility.activate(null, null, 1),
+            "Legacy direct activation must remain available without fabricating a charge duration");
+        System.out.println("PASS: charged sub-abilities receive server-measured hold duration");
     }
 
     private static void verifyActiveNumericDataAccessors() {

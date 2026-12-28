@@ -35,6 +35,8 @@ public final class ServerAbilityGameplayProbe {
     private static void runAllGameplayProbes(MinecraftServer server) {
         SuperwarsMain.LOGGER.info("[CI gameplay] Starting exhaustive ability runtime probe.");
         verifyHardeningAndDash(server);
+        verifyChargedHomingSubAbility(server);
+        verifyHalfColdHoldThreshold(server);
         int primaryCount = 0;
         int primaryAttemptCount = 0;
         int primarySuccessCount = 0;
@@ -74,11 +76,12 @@ public final class ServerAbilityGameplayProbe {
                 SuperwarsMain.LOGGER.info(
                     "[CI gameplay] Running Quirk primary {} at level {}.", quirk.getId(), quirkLevel);
                 try {
-                    if (quirk.activate(primaryPlayer, primaryState, 1_200)) {
-                        primarySuccessCount++;
-                        primarySuccessIds.add(quirk.getId());
-                        quirk.tickActive(primaryPlayer, primaryState);
-                    }
+                    require(quirk.activate(primaryPlayer, primaryState, 1_200),
+                        "Quirk primary must activate with full Mana and maximum charge: "
+                            + quirk.getId() + " level " + quirkLevel);
+                    primarySuccessCount++;
+                    primarySuccessIds.add(quirk.getId());
+                    quirk.tickActive(primaryPlayer, primaryState);
                 } catch (Throwable error) {
                     throw new IllegalStateException(
                         "Quirk primary runtime probe failed for " + quirk.getId() + " level " + quirkLevel, error);
@@ -100,13 +103,15 @@ public final class ServerAbilityGameplayProbe {
                     try {
                         // Establish the Quirk's ordinary toggle/state when a sub-ability depends
                         // on its parent, then replenish Mana so the requested tier is testable.
-                        quirk.activate(player, component, 1_200);
+                        require(quirk.activate(player, component, 1_200),
+                            "Parent Quirk must activate before its sub-ability probe: " + quirk.getId());
                         mana.restoreFull();
-                        if (subAbility.activate(player, component, upgradeLevel)) {
-                            subAbilityTierSuccessCount++;
-                            subAbility.tickActive(player, component, upgradeLevel);
-                            quirk.tickActive(player, component);
-                        }
+                        require(subAbility.activate(player, component, upgradeLevel, 1_200),
+                            "Sub-ability must activate at its configured tier: " + quirk.getId() + "/"
+                                + subAbility.getId() + " level " + upgradeLevel);
+                        subAbilityTierSuccessCount++;
+                        subAbility.tickActive(player, component, upgradeLevel);
+                        quirk.tickActive(player, component);
                     } catch (Throwable error) {
                         throw new IllegalStateException(
                             "Sub-ability runtime probe failed for " + quirk.getId() + "/"
@@ -128,11 +133,21 @@ public final class ServerAbilityGameplayProbe {
                 ServerPlayer player = fakePlayer(world, "universal-" + ability.getId() + "-" + level);
                 QuirkComponent component = QuirkComponent.get(player);
                 component.setUniversalAbilityLevel(ability.getId(), level);
-                prepareMana(player);
+                ManaComponent mana = prepareMana(player);
                 player.tickCount = 1;
                 try {
-                    require(ability.activate(player, component, level, 40),
-                        "Universal ability should activate with full Mana and its minimum charge: "
+                    int minimumCharge = minimumUniversalCharge(ability.getId());
+                    if (level == 1 && minimumCharge > 0) {
+                        float manaBeforeUndercharge = mana.getCurrentMana();
+                        require(!ability.activate(player, component, level, minimumCharge - 1),
+                            "Universal ability must reject a hold one tick below its charge threshold: "
+                                + ability.getId());
+                        require(mana.getCurrentMana() == manaBeforeUndercharge,
+                            "Undercharged Universal Ability attempts must not consume Mana: " + ability.getId());
+                    }
+                    int heldTicks = level == 1 && minimumCharge > 0 ? minimumCharge : 40;
+                    require(ability.activate(player, component, level, heldTicks),
+                        "Universal ability should activate with full Mana at its charge threshold: "
                             + ability.getId() + " level " + level);
                     universalTierCount++;
                     ability.tickActive(player, component, level);
@@ -164,12 +179,14 @@ public final class ServerAbilityGameplayProbe {
             "Every registered Quirk primary must activate successfully at least once with full Mana and full charge");
         require(subAbilityTierAttemptCount == expectedSubAbilities * 3,
             "Every registered sub-ability must receive runtime activation attempts at all three upgrade tiers");
+        require(subAbilityTierSuccessCount == expectedSubAbilities * 3,
+            "Every registered sub-ability tier must activate successfully with parent state and full Mana");
         require(universalTierCount == 20,
             "All five Universal Abilities must be activated and ticked at every upgrade tier");
         SuperwarsMain.LOGGER.info(
-            "[CI gameplay] All {} Quirk primaries were exercised at levels 1 and 10 ({} of {} attempts activated), all {} registered sub-ability tiers were attempted ({} activated), and all {} Universal-Ability tiers activated and ticked without runtime exceptions.",
-            primaryCount, primarySuccessCount, primaryAttemptCount, subAbilityTierAttemptCount,
-            subAbilityTierSuccessCount, universalTierCount);
+            "[CI gameplay] All {} Quirk primaries were exercised at levels 1 and 10 ({} of {} activated), all {} of {} registered sub-ability tiers activated, and all {} Universal-Ability tiers activated and ticked without runtime exceptions.",
+            primaryCount, primarySuccessCount, primaryAttemptCount, subAbilityTierSuccessCount,
+            subAbilityTierAttemptCount, universalTierCount);
     }
 
     private static void verifyHardeningAndDash(MinecraftServer server) {
@@ -217,6 +234,73 @@ public final class ServerAbilityGameplayProbe {
         AbilityChargeTracker.clear(player.getUUID());
         net.samplecraft.superwars.util.GlobalCooldown.clear(player.getUUID());
         player.discard();
+    }
+
+    private static int minimumUniversalCharge(String abilityId) {
+        return switch (abilityId) {
+            case "chidori" -> 15;
+            case "infinite_void", "malevolent_shrine" -> 40;
+            default -> 0;
+        };
+    }
+
+    private static void verifyHalfColdHoldThreshold(MinecraftServer server) {
+        ServerLevel world = server.overworld();
+        Quirk halfCold = QuirkRegistry.get("half_cold_half_hot");
+        require(halfCold != null, "Half-Cold Half-Hot must be registered");
+
+        ServerPlayer icePlayer = fakePlayer(world, "half-cold-ice-threshold");
+        QuirkComponent iceComponent = QuirkComponent.get(icePlayer);
+        iceComponent.setQuirk(halfCold.getId());
+        iceComponent.setQuirkLevel(10);
+        ManaComponent iceMana = prepareMana(icePlayer);
+        float iceBefore = iceMana.getCurrentMana();
+        require(halfCold.activate(icePlayer, iceComponent, 19),
+            "A 19-tick Half-Cold Half-Hot hold must select the tap/ice branch");
+        require(iceBefore - iceMana.getCurrentMana() == 16f,
+            "The tap/ice branch must consume its level-10 Mana cost");
+        cleanupNearbyEntities(world, icePlayer);
+
+        ServerPlayer firePlayer = fakePlayer(world, "half-cold-fire-threshold");
+        QuirkComponent fireComponent = QuirkComponent.get(firePlayer);
+        fireComponent.setQuirk(halfCold.getId());
+        fireComponent.setQuirkLevel(10);
+        ManaComponent fireMana = prepareMana(firePlayer);
+        float fireBefore = fireMana.getCurrentMana();
+        require(halfCold.activate(firePlayer, fireComponent, 20),
+            "A 20-tick Half-Cold Half-Hot hold must select the hold/fire branch");
+        require(fireBefore - fireMana.getCurrentMana() == 18f,
+            "The hold/fire branch must consume its distinct level-10 Mana cost");
+        cleanupNearbyEntities(world, firePlayer);
+    }
+
+    private static void verifyChargedHomingSubAbility(MinecraftServer server) {
+        ServerLevel world = server.overworld();
+        ServerPlayer player = fakePlayer(world, "homing-dead-eye-charge-regression");
+        QuirkComponent component = QuirkComponent.get(player);
+        component.setQuirk("homing");
+        component.setQuirkLevel(10);
+        SubAbility deadEye = QuirkRegistry.get("homing").getSubAbilities().stream()
+            .filter(ability -> ability.getId().equals("dead_eye"))
+            .findFirst().orElseThrow(() -> new AssertionError("Homing Dead Eye was not registered"));
+        component.setSubAbilityLevel(deadEye.getId(), 1);
+        ManaComponent mana = prepareMana(player);
+
+        AbilityActivationHandler.handleInput(player, "sub" + deadEye.getSlotIndex(), true, 100);
+        AbilityActivationHandler.handleInput(player, "sub" + deadEye.getSlotIndex(), false, 139);
+        require(mana.getCurrentMana() == mana.getMaxMana()
+                && component.getCooldownTicks("sub_" + deadEye.getId()) == 0,
+            "A 39-tick Dead Eye hold must fail without spending Mana or starting cooldown");
+
+        AbilityActivationHandler.handleInput(player, "sub" + deadEye.getSlotIndex(), true, 200);
+        AbilityActivationHandler.handleInput(player, "sub" + deadEye.getSlotIndex(), false, 240);
+        require(mana.getCurrentMana() < mana.getMaxMana(),
+            "A server-measured 40-tick Dead Eye hold must reach activation and spend Mana");
+        require(component.getCooldownTicks("sub_" + deadEye.getId()) > 0,
+            "A successfully charged Dead Eye must enter cooldown");
+
+        AbilityChargeTracker.clear(player.getUUID());
+        cleanupNearbyEntities(world, player);
     }
 
     private static ServerPlayer fakePlayer(ServerLevel world, String label) {

@@ -34,13 +34,16 @@ public class HomingQuirk extends Quirk {
     addSubAbility(new SubAbility("dead_eye","Dead Eye","2s charge guaranteed crit: 20 hearts, stun 1.5s.",10,3){
         {damage[1]=20;damage[2]=24;damage[3]=28;manaCost[1]=40;manaCost[2]=36;manaCost[3]=32;cooldown[1]=500;cooldown[2]=450;cooldown[3]=400;}
         @Override public boolean activate(ServerPlayer p,QuirkComponent c,int l){
+            return activate(p,c,l,0);
+        }
+        @Override public boolean activate(ServerPlayer p,QuirkComponent c,int l,int held){
             if(held<40){p.sendSystemMessage(net.minecraft.network.chat.Component.literal("§eCharge Dead Eye for 2s!"));return false;}
             if(isOnCooldown(c)||!consumeMana(p,l))return false;
             var t=CombatUtil.getLookedAtEntity(p,150+l*10);
             if(t!=null){CombatUtil.dealDamage(t,p,getScaledDamage(l));CombatUtil.root(t,CombatUtil.scaleCC(2,t instanceof ServerPlayer));
                 ParticleUtil.beam((ServerLevel)p.level(),p.getEyePosition(),t.position().add(0,1,0),0.3,ParticleUtil.dust(1f,0.8f,0f,2f));}
-            SoundUtil.homingHit((ServerLevel)p.level(),p.position());setCooldown(c,l);return true;}
-        private int held=0;@Override public void tickActive(ServerPlayer p,QuirkComponent c,int l){held=0;}});}
+            SoundUtil.homingHit((ServerLevel)p.level(),p.position());setCooldown(c,l);return true;}});}
+
     @Override public boolean activate(ServerPlayer player,QuirkComponent component,int held){
         if(!checkCooldown(player,component))return false;int lv=component.getQuirkLevel();if(!checkAndConsumeMana(player,lv))return false;
         ServerLevel w=(ServerLevel)player.level();double range=60+lv*9;

@@ -134,7 +134,7 @@ public class AbilityActivationHandler {
                 int cooldownBefore = component.getCooldownTicks(cooldownKey);
                 SubAbilityCooldownPolicy.Result result = SubAbilityCooldownPolicy.activate(
                     cooldownBefore, isToggle, wasActive, sa.getCooldownTicks(upgradeLevel),
-                    () -> sa.activate(player, component, upgradeLevel),
+                    () -> sa.activate(player, component, upgradeLevel, held),
                     () -> component.getCooldownTicks(cooldownKey),
                     () -> sa.startActivationCooldown(component, upgradeLevel));
                 if (result == SubAbilityCooldownPolicy.Result.COOLDOWN) {
