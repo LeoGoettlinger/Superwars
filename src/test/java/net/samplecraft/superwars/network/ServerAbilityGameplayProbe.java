@@ -3,6 +3,7 @@ package net.samplecraft.superwars.network;
 import com.mojang.authlib.GameProfile;
 import net.fabricmc.fabric.api.entity.FakePlayer;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -37,7 +38,16 @@ public final class ServerAbilityGameplayProbe {
     private ServerAbilityGameplayProbe() {}
 
     public static void register() {
-        ServerLifecycleEvents.SERVER_STARTED.register(ServerAbilityGameplayProbe::runAllGameplayProbes);
+        ServerLifecycleEvents.SERVER_STARTED.register(server -> {
+            java.util.concurrent.atomic.AtomicBoolean ran = new java.util.concurrent.atomic.AtomicBoolean();
+            // Wait for one completed server tick so entity-section queries and spawned probe
+            // targets are visible through the same live-world paths abilities use in play.
+            ServerTickEvents.END_SERVER_TICK.register(tickServer -> {
+                if (tickServer == server && ran.compareAndSet(false, true)) {
+                    runAllGameplayProbes(tickServer);
+                }
+            });
+        });
     }
 
     private static void runAllGameplayProbes(MinecraftServer server) {
