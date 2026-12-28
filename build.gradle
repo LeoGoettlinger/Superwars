@@ -32,6 +32,7 @@ loom {
         superwars {
             sourceSet sourceSets.main
             sourceSet sourceSets.client
+            sourceSet sourceSets.test
         }
     }
 }
@@ -122,6 +123,10 @@ tasks.register('verifyConfigurationValidation', JavaExec) {
     dependsOn tasks.named('testClasses')
     classpath = sourceSets.test.runtimeClasspath
     mainClass = 'net.samplecraft.superwars.config.ConfigValidatorSelfTest'
+}
+
+tasks.matching { it.name == 'runServer' }.configureEach {
+    dependsOn tasks.named('testClasses')
 }
 
 tasks.named('check') {

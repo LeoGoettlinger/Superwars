@@ -162,6 +162,8 @@ def main() -> int:
 
     process: subprocess.Popen[bytes] | None = None
     rcon: Rcon | None = None
+    server_env = os.environ.copy()
+    server_env["SUPERWARS_RUN_ABILITY_PROBE"] = "1"
     try:
         with LOG_PATH.open("wb") as log:
             process = subprocess.Popen(
@@ -170,12 +172,14 @@ def main() -> int:
                 stdin=subprocess.DEVNULL,
                 stdout=log,
                 stderr=subprocess.STDOUT,
+                env=server_env,
             )
             wait_for_log(process, "Done (", STARTUP_TIMEOUT)
             wait_for_log(process, "Registered 52 Quirks.", 30)
             wait_for_log(process, "[DB] All six database tables, columns, and SQL smoke checks verified.", 30)
             wait_for_log(process, "[DB] SQLite database ready.", 30)
             wait_for_log(process, "SUPERWARS V3 READY", 30)
+            wait_for_log(process, "[CI gameplay] Fake-player Hardening activation, Mana-costed Dash, server tick, and deactivation passed.", 30)
             active_config_dir = find_normalized_config_dir()
             if active_config_dir is None:
                 raise AssertionError(
@@ -259,11 +263,13 @@ def main() -> int:
                 stdin=subprocess.DEVNULL,
                 stdout=log,
                 stderr=subprocess.STDOUT,
+                env=server_env,
             )
             wait_for_log(process, "Done (", STARTUP_TIMEOUT)
             wait_for_log(process, "[DB] All six database tables, columns, and SQL smoke checks verified.", 30)
             wait_for_log(process, "[DB] SQLite database ready.", 30)
             wait_for_log(process, "SUPERWARS V3 READY", 30)
+            wait_for_log(process, "[CI gameplay] Fake-player Hardening activation, Mana-costed Dash, server tick, and deactivation passed.", 30)
             rcon = connect_rcon(process, password)
             for _ in range(8):
                 reopened_status = re.sub(r"§.", "", rcon.command("superwars db"))
@@ -320,12 +326,14 @@ def main() -> int:
                 stdin=subprocess.DEVNULL,
                 stdout=log,
                 stderr=subprocess.STDOUT,
+                env=server_env,
             )
             wait_for_log(process, "[DB] Failed to connect to MySQL database:", STARTUP_TIMEOUT)
             wait_for_log(process, "[DB] Falling back to SQLite...", 30)
             wait_for_log(process, "[DB] Using SQLite fallback.", 30)
             wait_for_log(process, "[DB] SQLite database ready. Cross-server: NO. Redis sync: NO.", 30)
             wait_for_log(process, "SUPERWARS V3 READY", 30)
+            wait_for_log(process, "[CI gameplay] Fake-player Hardening activation, Mana-costed Dash, server tick, and deactivation passed.", 30)
             rcon = connect_rcon(process, password)
             fallback_status = re.sub(r"§.", "", rcon.command("superwars db"))
             if ("SQLite" not in fallback_status

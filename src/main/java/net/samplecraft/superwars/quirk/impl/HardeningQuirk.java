@@ -169,7 +169,8 @@ public class HardeningQuirk extends Quirk {
         if (dashTicks instanceof Integer t && t > 0) {
             component.setActiveData("hardened_dash_ticks", t - 1);
             List<LivingEntity> hits = CombatUtil.getEntitiesInRadius(w, player.position(), 1.5, player);
-            float dmg = (float)(double)component.getActiveData("hardened_dash_dmg");
+            Object dashDamage = component.getActiveData("hardened_dash_dmg");
+            float dmg = dashDamage instanceof Number number ? number.floatValue() : 0f;
             for (LivingEntity e : hits) CombatUtil.dealDamage(e, player, dmg);
         }
 

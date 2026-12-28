@@ -131,6 +131,15 @@ public class SuperwarsMain implements ModInitializer {
             SuperwarsTicker.onPlayerLeave(player);
         });
 
+        if ("1".equals(System.getenv("SUPERWARS_RUN_ABILITY_PROBE"))) {
+            try {
+                Class.forName("net.samplecraft.superwars.network.ServerAbilityGameplayProbe")
+                    .getMethod("register").invoke(null);
+            } catch (ReflectiveOperationException | LinkageError error) {
+                throw new IllegalStateException("CI requested an ability gameplay probe, but it could not be loaded", error);
+            }
+        }
+
         LOGGER.info("[Superwars] Initialization complete.");
     }
 }
