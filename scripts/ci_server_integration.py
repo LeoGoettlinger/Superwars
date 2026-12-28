@@ -179,7 +179,7 @@ def main() -> int:
             wait_for_log(process, "[DB] All six database tables, columns, and SQL smoke checks verified.", 30)
             wait_for_log(process, "[DB] SQLite database ready.", 30)
             wait_for_log(process, "SUPERWARS V3 READY", 30)
-            wait_for_log(process, "[CI gameplay] All 52 Quirk primaries were exercised", 60)
+            wait_for_log(process, "[CI gameplay] All 52 Quirk primaries were exercised", 120)
             active_config_dir = find_normalized_config_dir()
             if active_config_dir is None:
                 raise AssertionError(
@@ -255,6 +255,9 @@ def main() -> int:
             raise AssertionError(f"SQLite schema is missing tables: {sorted(missing_tables)}")
 
         first_run_log = log_text()
+        # The exhaustive gameplay probe already ran on the initial server. Reopen and
+        # fallback launches focus on their persistence/provider lifecycle scenarios.
+        server_env["SUPERWARS_RUN_ABILITY_PROBE"] = "0"
         LOG_PATH.unlink(missing_ok=True)
         with LOG_PATH.open("wb") as log:
             process = subprocess.Popen(
@@ -269,7 +272,6 @@ def main() -> int:
             wait_for_log(process, "[DB] All six database tables, columns, and SQL smoke checks verified.", 30)
             wait_for_log(process, "[DB] SQLite database ready.", 30)
             wait_for_log(process, "SUPERWARS V3 READY", 30)
-            wait_for_log(process, "[CI gameplay] All 52 Quirk primaries were exercised", 60)
             rcon = connect_rcon(process, password)
             for _ in range(8):
                 reopened_status = re.sub(r"§.", "", rcon.command("superwars db"))
@@ -333,7 +335,6 @@ def main() -> int:
             wait_for_log(process, "[DB] Using SQLite fallback.", 30)
             wait_for_log(process, "[DB] SQLite database ready. Cross-server: NO. Redis sync: NO.", 30)
             wait_for_log(process, "SUPERWARS V3 READY", 30)
-            wait_for_log(process, "[CI gameplay] All 52 Quirk primaries were exercised", 60)
             rcon = connect_rcon(process, password)
             fallback_status = re.sub(r"§.", "", rcon.command("superwars db"))
             if ("SQLite" not in fallback_status

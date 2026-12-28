@@ -42,6 +42,7 @@ public final class AbilityChargeTrackerSelfTest {
         require(SuperwarsNetwork.decodePayload(new byte[0], buf -> true).orElse(false),
             "An exactly empty payload must be accepted for the quest-menu request");
         verifyMalformedPayloadFuzz();
+        verifyActiveNumericDataAccessors();
         require(!AbilityChargeTracker.start(first, "not-an-ability", 10),
             "Unknown ability types must not allocate hold state");
 
@@ -205,6 +206,26 @@ public final class AbilityChargeTrackerSelfTest {
         }
         require(checkedAbilities > 0, "The Quirk registry must expose playable sub-abilities");
         System.out.println("PASS: all " + checkedAbilities + " sub-abilities across 52 Quirks have valid IDs, slots, and upgrade tiers");
+    }
+
+    private static void verifyActiveNumericDataAccessors() {
+        QuirkComponent component = new QuirkComponent();
+        component.setActiveData("float", Float.valueOf(1.25f));
+        component.setActiveData("double", Integer.valueOf(7));
+        component.setActiveData("int", Double.valueOf(9.8));
+        component.setActiveData("text", "not numeric");
+
+        require(component.getActiveFloat("float") == 1.25f,
+            "Float active data must be read without relying on a particular boxed numeric type");
+        require(component.getActiveDouble("double") == 7d,
+            "Integer active data must safely convert to double");
+        require(component.getActiveInt("int") == 9,
+            "Double active data must safely convert to int");
+        require(component.getActiveFloat("text") == 0f
+                && component.getActiveDouble("missing") == 0d
+                && component.getActiveInt("missing") == 0,
+            "Missing and nonnumeric active data must safely fall back to zero");
+        System.out.println("PASS: active ability data converts safely across numeric wrapper types");
     }
 
     private static void verifyMalformedPayloadFuzz() {
