@@ -31,6 +31,7 @@ public final class ServerAbilityGameplayProbe {
     }
 
     private static void runAllGameplayProbes(MinecraftServer server) {
+        SuperwarsMain.LOGGER.info("[CI gameplay] Starting exhaustive ability runtime probe.");
         verifyHardeningAndDash(server);
         int primaryCount = 0;
         int primaryAttemptCount = 0;
@@ -84,6 +85,9 @@ public final class ServerAbilityGameplayProbe {
             }
             cleanupNearbyEntities(world, player);
             primaryCount++;
+            SuperwarsMain.LOGGER.info(
+                "[CI gameplay] Quirk probe progress: {}/{} primaries, {} sub-abilities attempted.",
+                primaryCount, QuirkRegistry.getAll().size(), subAbilityCount);
         }
 
         for (UniversalAbility ability : AbilityRegistry.getAll()) {
@@ -113,6 +117,9 @@ public final class ServerAbilityGameplayProbe {
                     }
                 }
                 cleanupNearbyEntities(world, player);
+                SuperwarsMain.LOGGER.info(
+                    "[CI gameplay] Universal-ability probe progress: {}/20 tiers; latest {}/{}.",
+                    universalTierCount, ability.getId(), level);
             }
         }
 

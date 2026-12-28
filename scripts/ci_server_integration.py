@@ -179,7 +179,10 @@ def main() -> int:
             wait_for_log(process, "[DB] All six database tables, columns, and SQL smoke checks verified.", 30)
             wait_for_log(process, "[DB] SQLite database ready.", 30)
             wait_for_log(process, "SUPERWARS V3 READY", 30)
-            wait_for_log(process, "[CI gameplay] All 52 Quirk primaries,", 60)
+            # The exhaustive probe instantiates and ticks 104 primary Quirk cases, all registered
+            # sub-abilities, and every Universal Ability tier on the dedicated server thread.
+            # Give slower CI hosts enough time while retaining per-module progress in failure logs.
+            wait_for_log(process, "[CI gameplay] All 52 Quirk primaries,", 300)
             active_config_dir = find_normalized_config_dir()
             if active_config_dir is None:
                 raise AssertionError(
@@ -269,7 +272,10 @@ def main() -> int:
             wait_for_log(process, "[DB] All six database tables, columns, and SQL smoke checks verified.", 30)
             wait_for_log(process, "[DB] SQLite database ready.", 30)
             wait_for_log(process, "SUPERWARS V3 READY", 30)
-            wait_for_log(process, "[CI gameplay] All 52 Quirk primaries,", 60)
+            # The exhaustive probe instantiates and ticks 104 primary Quirk cases, all registered
+            # sub-abilities, and every Universal Ability tier on the dedicated server thread.
+            # Give slower CI hosts enough time while retaining per-module progress in failure logs.
+            wait_for_log(process, "[CI gameplay] All 52 Quirk primaries,", 300)
             rcon = connect_rcon(process, password)
             for _ in range(8):
                 reopened_status = re.sub(r"§.", "", rcon.command("superwars db"))
@@ -333,7 +339,10 @@ def main() -> int:
             wait_for_log(process, "[DB] Using SQLite fallback.", 30)
             wait_for_log(process, "[DB] SQLite database ready. Cross-server: NO. Redis sync: NO.", 30)
             wait_for_log(process, "SUPERWARS V3 READY", 30)
-            wait_for_log(process, "[CI gameplay] All 52 Quirk primaries,", 60)
+            # The exhaustive probe instantiates and ticks 104 primary Quirk cases, all registered
+            # sub-abilities, and every Universal Ability tier on the dedicated server thread.
+            # Give slower CI hosts enough time while retaining per-module progress in failure logs.
+            wait_for_log(process, "[CI gameplay] All 52 Quirk primaries,", 300)
             rcon = connect_rcon(process, password)
             fallback_status = re.sub(r"§.", "", rcon.command("superwars db"))
             if ("SQLite" not in fallback_status
