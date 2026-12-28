@@ -3,8 +3,11 @@ package net.samplecraft.superwars.config;
 import net.samplecraft.superwars.SuperwarsMain;
 
 import java.util.ArrayList;
+import java.util.Iterator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 
 /** Validates loaded configuration objects, replacing unsafe or unusable values with defaults. */
@@ -93,6 +96,22 @@ public final class ConfigValidator {
         if (permissions.defaultAdminOpLevel < 0 || permissions.defaultAdminOpLevel > 4) {
             warnings.add("default_admin_op_level out of range [0-4], clamping to 2.");
             permissions.defaultAdminOpLevel = 2;
+        }
+
+        if (permissions.nodeOpLevelOverrides == null) {
+            warnings.add("node_op_level_overrides is missing, replacing with an empty map.");
+            permissions.nodeOpLevelOverrides = new LinkedHashMap<>();
+        } else {
+            Iterator<Map.Entry<String, Integer>> overrides = permissions.nodeOpLevelOverrides.entrySet().iterator();
+            while (overrides.hasNext()) {
+                Map.Entry<String, Integer> override = overrides.next();
+                String node = override.getKey();
+                Integer level = override.getValue();
+                if (node == null || node.isBlank() || level == null || level < 0 || level > 4) {
+                    warnings.add("node_op_level_overrides contains an invalid node or op level; removing it.");
+                    overrides.remove();
+                }
+            }
         }
 
         if (!warnings.isEmpty()) {

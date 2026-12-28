@@ -7,6 +7,9 @@ public final class ConfigValidatorSelfTest {
     public static void main(String[] args) {
         verifiesAcceptedBoundaries();
         verifiesInvalidAndNonFiniteValuesAreNormalized();
+        verifiesMessageTemplateFormatting();
+        verifiesInvalidPermissionOverridesAreRemoved();
+        verifiesMissingPermissionOverrideMapIsRecovered();
         System.out.println("PASS: config validation accepts documented boundaries and repairs malformed values");
     }
 
@@ -94,6 +97,55 @@ public final class ConfigValidatorSelfTest {
         var secondPassWarnings = ConfigValidator.validate(mana, balance, quests, performance, permissions, database);
         require(secondPassWarnings.isEmpty(),
             "Normalized config values must remain valid on repeated validation: " + secondPassWarnings);
+    }
+
+    private static void verifiesMessageTemplateFormatting() {
+        String formatted = MessagesConfig.fmt(
+            "{name}: {count} uses; {name} again", "name", "A&B", "count", 3);
+        require("A&B: 3 uses; A&B again".equals(formatted),
+            "Message placeholders must be replaced repeatedly without altering replacement text");
+        require("plain {value}".equals(MessagesConfig.fmt("plain {value}")),
+            "Templates without replacement pairs must remain unchanged");
+        require("value=null".equals(MessagesConfig.fmt("value={value}", "value", null)),
+            "Null placeholder values must format consistently");
+        require("x=1".equals(MessagesConfig.fmt("x={x}", "x", 1, "ignored")),
+            "An unmatched trailing formatting argument must be ignored");
+    }
+
+    private static void verifiesInvalidPermissionOverridesAreRemoved() {
+        ManaConfig mana = new ManaConfig();
+        BalanceConfig balance = new BalanceConfig();
+        QuestsConfig quests = new QuestsConfig();
+        PerformanceConfig performance = new PerformanceConfig();
+        PermissionsConfig permissions = new PermissionsConfig();
+        permissions.nodeOpLevelOverrides.put("superwars.admin.too_low", -1);
+        permissions.nodeOpLevelOverrides.put("superwars.admin.too_high", 5);
+        permissions.nodeOpLevelOverrides.put("superwars.admin.missing_level", null);
+        permissions.nodeOpLevelOverrides.put("", 2);
+        permissions.nodeOpLevelOverrides.put("superwars.duel", 0);
+        permissions.nodeOpLevelOverrides.put("superwars.admin.owner_only", 4);
+        DatabaseConfig database = new DatabaseConfig();
+
+        var warnings = ConfigValidator.validate(mana, balance, quests, performance, permissions, database);
+        require(warnings.stream().anyMatch(warning -> warning.contains("node_op_level_overrides")),
+            "Invalid op-level overrides must be reported");
+        require(permissions.nodeOpLevelOverrides.size() == 2
+                && permissions.nodeOpLevelOverrides.get("superwars.duel") == 0
+                && permissions.nodeOpLevelOverrides.get("superwars.admin.owner_only") == 4,
+            "Only non-empty permission nodes with op levels in 0..4 should be retained");
+        require(ConfigValidator.validate(mana, balance, quests, performance, permissions, database).isEmpty(),
+            "Permission override cleanup must be idempotent");
+    }
+
+    private static void verifiesMissingPermissionOverrideMapIsRecovered() {
+        PermissionsConfig permissions = new PermissionsConfig();
+        permissions.nodeOpLevelOverrides = null;
+        var warnings = ConfigValidator.validate(new ManaConfig(), new BalanceConfig(), new QuestsConfig(),
+            new PerformanceConfig(), permissions, new DatabaseConfig());
+        require(permissions.nodeOpLevelOverrides != null && permissions.nodeOpLevelOverrides.isEmpty(),
+            "A missing override map must be restored to an empty safe map");
+        require(warnings.stream().anyMatch(warning -> warning.contains("node_op_level_overrides")),
+            "A missing override map must be reported to the operator");
     }
 
     private static void require(boolean condition, String message) {

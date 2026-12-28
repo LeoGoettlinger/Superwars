@@ -125,6 +125,14 @@ tasks.register('verifyConfigurationValidation', JavaExec) {
     mainClass = 'net.samplecraft.superwars.config.ConfigValidatorSelfTest'
 }
 
+tasks.register('verifyVanillaPermissionRules', JavaExec) {
+    group = 'verification'
+    description = 'Checks vanilla permission node defaults and override precedence.'
+    dependsOn tasks.named('testClasses')
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'net.samplecraft.superwars.permission.provider.VanillaPermissionRulesSelfTest'
+}
+
 tasks.matching { it.name == 'runServer' }.configureEach {
     dependsOn tasks.named('testClasses')
     classpath += sourceSets.test.output
@@ -136,6 +144,7 @@ tasks.named('check') {
     dependsOn tasks.named('verifyPlayerStatsQueryGuards')
     dependsOn tasks.named('verifyAbilityChargeTracking')
     dependsOn tasks.named('verifyConfigurationValidation')
+    dependsOn tasks.named('verifyVanillaPermissionRules')
 }
 
 java {

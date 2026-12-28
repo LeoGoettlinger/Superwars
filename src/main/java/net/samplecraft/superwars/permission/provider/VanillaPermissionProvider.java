@@ -57,8 +57,10 @@ public class VanillaPermissionProvider implements PermissionProvider {
      * Reads from permissions.json if configured, falls back to defaults.
      */
     private int getRequiredLevel(String node) {
-        PermissionsConfig cfg = ConfigManager.getPermissions();
+        return requiredLevelFor(node, ConfigManager.getPermissions());
+    }
 
+    static int requiredLevelFor(String node, PermissionsConfig cfg) {
         // Check per-node override in permissions.json first
         if (cfg.nodeOpLevelOverrides.containsKey(node)) {
             return cfg.nodeOpLevelOverrides.get(node);
