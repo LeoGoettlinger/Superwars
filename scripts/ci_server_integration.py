@@ -80,7 +80,15 @@ def wait_for_log(proc: subprocess.Popen[bytes], marker: str, timeout: int) -> No
             print(f"PASS: observed server marker: {marker}", flush=True)
             return
         if proc.poll() is not None:
-            tail = "\n".join(log_text().splitlines()[-120:])
+            log_lines = log_text().splitlines()
+            diagnostics = [
+                line for line in log_lines
+                if any(token in line for token in (
+                    "[CI gameplay]", "ERROR", "Exception", "Error", "AssertionError",
+                    "Caused by:", "Stopping server", "Saving worlds", "net.samplecraft.superwars",
+                ))
+            ]
+            tail = "\n".join(diagnostics[-80:] or log_lines[-20:])
             raise RuntimeError(
                 f"Server exited with {proc.returncode} before marker: {marker}. "
                 f"Last server log lines:\n{tail}"
