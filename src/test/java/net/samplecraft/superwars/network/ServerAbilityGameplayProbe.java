@@ -205,7 +205,8 @@ public final class ServerAbilityGameplayProbe {
         component.setQuirk("hardening");
         component.setQuirkLevel(6);
 
-        LivingEntity dashTarget = spawnProbeTarget(server.overworld(), player, 1.0);
+        LivingEntity dashTarget = spawnProbeTarget(server.overworld(), player, 0.0);
+        dashTarget.setPos(player.getX(), player.getY(), player.getZ());
         Quirk hardening = QuirkRegistry.get("hardening");
         require(hardening != null, "Hardening must be present in the initialized Quirk registry");
         AbilityActivationHandler.handleInput(player, "primary", true, 100);
