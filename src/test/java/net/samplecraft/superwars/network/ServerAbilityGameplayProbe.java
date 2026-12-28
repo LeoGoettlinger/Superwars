@@ -296,8 +296,8 @@ public final class ServerAbilityGameplayProbe {
     private static void verifyHomingPrimaryDamagesNearbyTarget(MinecraftServer server) {
         ServerLevel world = server.overworld();
         ServerPlayer player = fakePlayer(world, "homing-primary-target-damage");
-        // The server's spawn chunks are loaded at this height; the other probe players stay
-        // far above ground to avoid interacting with ambient entities during catalog sweeps.
+        // Keep the combat case near spawn; the other probe players stay far above ground to
+        // avoid interactions with ambient entities during broad catalog sweeps.
         player.setPos(0.5, 64.0, 0.5);
         Quirk homing = QuirkRegistry.get("homing");
         require(homing != null, "Homing must be registered before target-damage probing");
@@ -338,6 +338,7 @@ public final class ServerAbilityGameplayProbe {
         if (maxHealth != null) maxHealth.setBaseValue(1_024.0);
         target.setHealth(1_024.0f);
         target.setPos(player.getX() + 2.0, player.getY(), player.getZ());
+        world.getChunkAt(net.minecraft.core.BlockPos.containing(target.position()));
         require(world.addFreshEntity(target), "The combat target must be added to the live ServerLevel");
         return target;
     }
