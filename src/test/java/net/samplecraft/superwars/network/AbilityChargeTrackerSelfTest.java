@@ -179,6 +179,24 @@ public final class AbilityChargeTrackerSelfTest {
         QuirkRegistry.register();
         require(QuirkRegistry.getCount() == 52,
             "The test registry must contain every playable Quirk before checking ability configs");
+        java.util.Set<String> quirkIds = new java.util.HashSet<>();
+        int[] expectedUpgradeCosts = {50, 70, 100, 150, 200, 250, 300, 350, 400, 0};
+        for (Quirk quirk : QuirkRegistry.getAll()) {
+            require(quirk.getId() != null && !quirk.getId().isBlank() && quirkIds.add(quirk.getId()),
+                "Quirk IDs must be non-empty and unique: " + quirk.getId());
+            require(quirk.getDisplayName() != null && !quirk.getDisplayName().isBlank()
+                    && quirk.getTier() != null,
+                "Every registered Quirk must have a display name and tier: " + quirk.getId());
+            for (int level = 1; level <= expectedUpgradeCosts.length; level++) {
+                require(quirk.getLevelUpCost(level) == expectedUpgradeCosts[level - 1],
+                    "Quirk level-up cost mismatch at level " + level + " for " + quirk.getId());
+            }
+            require(quirk.getLevelUpCost(0) == 0 && quirk.getLevelUpCost(11) == 0,
+                "Out-of-range Quirk levels must not have upgrade costs: " + quirk.getId());
+        }
+        require(quirkIds.size() == QuirkRegistry.getAllIds().size()
+                && QuirkRegistry.getAllIds().containsAll(quirkIds),
+            "The public Quirk ID list must match the unique playable registry entries");
         int checkedAbilities = 0;
         for (Quirk quirk : QuirkRegistry.getAll()) {
             java.util.Set<String> ids = new java.util.HashSet<>();

@@ -90,6 +90,10 @@ public final class ConfigValidatorSelfTest {
             "Performance caps must be normalized in a safe order");
         require(permissions.defaultAdminOpLevel == 2, "Invalid admin op level must default to 2");
         require("sqlite".equals(database.type), "Null database type must safely fall back to SQLite");
+
+        var secondPassWarnings = ConfigValidator.validate(mana, balance, quests, performance, permissions, database);
+        require(secondPassWarnings.isEmpty(),
+            "Normalized config values must remain valid on repeated validation: " + secondPassWarnings);
     }
 
     private static void require(boolean condition, String message) {
