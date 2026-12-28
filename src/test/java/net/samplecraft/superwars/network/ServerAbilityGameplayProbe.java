@@ -11,7 +11,10 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.phys.AABB;
 import net.samplecraft.superwars.SuperwarsMain;
 import net.samplecraft.superwars.ability.universal.UniversalAbility;
@@ -329,9 +332,13 @@ public final class ServerAbilityGameplayProbe {
     }
 
     private static LivingEntity spawnProbeTarget(ServerLevel world, ServerPlayer player, double distance) {
-        LivingEntity target = EntityType.SHEEP.create(world, EntitySpawnReason.TRIGGERED);
-        require(target != null, "Minecraft must construct the combat target used by the gameplay probe");
-        target.setNoAi(true);
+        EntityType<?> sheepType = BuiltInRegistries.ENTITY_TYPE
+            .get(Identifier.fromNamespaceAndPath("minecraft", "sheep")).orElseThrow().value();
+        Entity created = sheepType.create(world, EntitySpawnReason.TRIGGERED);
+        require(created instanceof LivingEntity,
+            "Minecraft must construct the combat target used by the gameplay probe");
+        LivingEntity target = (LivingEntity) created;
+        if (target instanceof Mob mob) mob.setNoAi(true);
         var maxHealth = target.getAttribute(Attributes.MAX_HEALTH);
         if (maxHealth != null) maxHealth.setBaseValue(1_024.0);
         target.setHealth(1_024.0f);
