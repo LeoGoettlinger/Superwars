@@ -310,7 +310,10 @@ public final class ServerAbilityGameplayProbe {
         var candidates = CombatUtil.getEntitiesInRadius(world, player.position(), 60, player);
         require(candidates.contains(target),
             "The in-world nearby-entity query must include the target: player=" + player.position()
-                + ", target=" + target.position() + ", candidates=" + candidates.size());
+                + ", target=" + target.position() + ", candidates=" + candidates.size()
+                + ", entityLookup=" + (world.getEntity(target.getUUID()) == target)
+                + ", chunkLoaded=" + world.hasChunkAt(target.blockPosition())
+                + ", removed=" + target.isRemoved());
         float healthBefore = target.getHealth();
         float manaBefore = mana.getCurrentMana();
         require(homing.activate(player, component, 1_200),
