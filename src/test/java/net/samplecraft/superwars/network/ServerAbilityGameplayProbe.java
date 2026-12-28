@@ -35,15 +35,25 @@ import java.util.UUID;
 
 /** Runtime probes for real ServerPlayer ability behavior, invoked only by the CI smoke test. */
 public final class ServerAbilityGameplayProbe {
+    private record HomingProbeFixture(ServerPlayer player, QuirkComponent component,
+                                      ManaComponent mana, Quirk homing, LivingEntity target) {}
+
     private ServerAbilityGameplayProbe() {}
 
     public static void register() {
         ServerLifecycleEvents.SERVER_STARTED.register(server -> {
+            java.util.concurrent.atomic.AtomicReference<HomingProbeFixture> fixture =
+                new java.util.concurrent.atomic.AtomicReference<>();
             java.util.concurrent.atomic.AtomicBoolean ran = new java.util.concurrent.atomic.AtomicBoolean();
-            // Wait for one completed server tick so entity-section queries and spawned probe
-            // targets are visible through the same live-world paths abilities use in play.
             ServerTickEvents.END_SERVER_TICK.register(tickServer -> {
-                if (tickServer == server && ran.compareAndSet(false, true)) {
+                if (tickServer != server || ran.get()) return;
+                if (fixture.get() == null) {
+                    // Spawn on one completed tick, then test after entity sections have indexed it.
+                    fixture.set(prepareHomingProbeFixture(server));
+                    return;
+                }
+                if (ran.compareAndSet(false, true)) {
+                    verifyHomingPrimaryDamagesNearbyTarget(server, fixture.get());
                     runAllGameplayProbes(tickServer);
                 }
             });
@@ -53,7 +63,6 @@ public final class ServerAbilityGameplayProbe {
     private static void runAllGameplayProbes(MinecraftServer server) {
         SuperwarsMain.LOGGER.info("[CI gameplay] Starting exhaustive ability runtime probe.");
         verifyHardeningAndDash(server);
-        verifyHomingPrimaryDamagesNearbyTarget(server);
         verifyChargedHomingSubAbility(server);
         verifyHalfColdHoldThreshold(server);
         int primaryCount = 0;
@@ -293,7 +302,7 @@ public final class ServerAbilityGameplayProbe {
         cleanupNearbyEntities(world, firePlayer);
     }
 
-    private static void verifyHomingPrimaryDamagesNearbyTarget(MinecraftServer server) {
+    private static HomingProbeFixture prepareHomingProbeFixture(MinecraftServer server) {
         ServerLevel world = server.overworld();
         ServerPlayer player = fakePlayer(world, "homing-primary-target-damage");
         // Keep the combat case near spawn; the other probe players stay far above ground to
@@ -306,7 +315,14 @@ public final class ServerAbilityGameplayProbe {
         component.setQuirkLevel(10);
         ManaComponent mana = prepareMana(player);
         LivingEntity target = spawnCombatProbeTarget(world, player);
+        return new HomingProbeFixture(player, component, mana, homing, target);
+    }
 
+    private static void verifyHomingPrimaryDamagesNearbyTarget(
+            MinecraftServer server, HomingProbeFixture fixture) {
+        ServerLevel world = server.overworld();
+        ServerPlayer player = fixture.player();
+        LivingEntity target = fixture.target();
         var candidates = CombatUtil.getEntitiesInRadius(world, player.position(), 60, player);
         require(candidates.contains(target),
             "The in-world nearby-entity query must include the target: player=" + player.position()
@@ -315,12 +331,13 @@ public final class ServerAbilityGameplayProbe {
                 + ", chunkLoaded=" + world.hasChunkAt(target.blockPosition())
                 + ", removed=" + target.isRemoved());
         float healthBefore = target.getHealth();
-        float manaBefore = mana.getCurrentMana();
-        require(homing.activate(player, component, 1_200),
+        float manaBefore = fixture.mana().getCurrentMana();
+        require(fixture.homing().activate(player, fixture.component(), 1_200),
             "Homing primary should activate while a durable target is inside its attack range");
         require(target.getHealth() < healthBefore,
             "Homing primary must damage a nearby target using its sight-line or radius fallback");
-        require(mana.getCurrentMana() < manaBefore && component.getCooldownTicks("primary") > 0,
+        require(fixture.mana().getCurrentMana() < manaBefore
+                && fixture.component().getCooldownTicks("primary") > 0,
             "A target-damaging Homing primary must spend Mana and start its cooldown");
         target.discard();
         player.discard();
