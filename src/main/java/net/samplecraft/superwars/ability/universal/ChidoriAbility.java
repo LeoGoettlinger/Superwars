@@ -71,8 +71,8 @@ public class ChidoriAbility extends UniversalAbility {
         component.setActiveData("chidori_dash_ticks", t - 1);
 
         ServerLevel world = (net.minecraft.server.level.ServerLevel) player.level();
-        float dmg = (float)(double)component.getActiveData("chidori_dash_dmg");
-        int lvl = (int)component.getActiveData("chidori_dash_level");
+        float dmg = component.getActiveFloat("chidori_dash_dmg");
+        int lvl = component.getActiveInt("chidori_dash_level");
 
         // Check collision each tick
         List<LivingEntity> nearby = CombatUtil.getEntitiesInRadius(world, player.position(), 1.5, player);

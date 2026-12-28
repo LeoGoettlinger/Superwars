@@ -49,7 +49,7 @@ public class SofteningQuirk extends Quirk {
             Object pos=component.getActiveData("trap_pos");
             if(pos instanceof Vec3 tp){
                 if(!CombatUtil.getEntitiesInRadius(w,tp,2,player).isEmpty()){
-                    int dur=(int)(double)component.getActiveData("trap_dur");
+                    int dur=component.getActiveInt("trap_dur");
                     CombatUtil.getEntitiesInRadius(w,tp,2,player).forEach(e->{CombatUtil.root(e,dur);CombatUtil.applyEffect(e, MobEffects.SLOWNESS,dur,4);});
                     ParticleUtil.burst(w,tp.add(0, 1, 0),20,ParticleUtil.dust(0.5f,0.3f,0.1f,1.5f),0.3);
                     component.clearActiveData("trap_ticks");component.clearActiveData("trap_pos");}

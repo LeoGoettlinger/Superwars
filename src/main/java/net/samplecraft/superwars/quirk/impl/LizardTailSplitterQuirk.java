@@ -34,7 +34,7 @@ public class LizardTailSplitterQuirk extends Quirk {
     @Override public void tickActive(ServerPlayer player,QuirkComponent component){
         Object st=component.getActiveData("split_ticks");
         if(st instanceof Integer t&&t>0){component.setActiveData("split_ticks",t-1);
-            if(t%20==0){int segs=(int)component.getActiveData("split_segments");float dmg=(float)(double)component.getActiveData("split_dmg");
+            if(t%20==0){int segs=component.getActiveInt("split_segments");float dmg=component.getActiveFloat("split_dmg");
                 CombatUtil.getEntitiesInRadius((ServerLevel)player.level(),player.position(),6,player).stream().limit(segs).forEach(e->CombatUtil.dealDamage(e,player,dmg));}
             // Regen
             if(component.isSubAbilityUnlocked("regenerative_split")&&t%20==0)player.setHealth(Math.min(player.getMaxHealth(),player.getHealth()+0.5f));

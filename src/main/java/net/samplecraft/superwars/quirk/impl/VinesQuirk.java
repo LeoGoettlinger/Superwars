@@ -47,14 +47,14 @@ public class VinesQuirk extends Quirk {
         ServerLevel w=(ServerLevel)player.level();
         Object gt=component.getActiveData("garden_ticks");
         if(gt instanceof Integer t&&t>0){component.setActiveData("garden_ticks",t-1);
-            if(t%20==0){float dps=(float)(double)component.getActiveData("garden_dps");
+            if(t%20==0){float dps=component.getActiveFloat("garden_dps");
                 CombatUtil.getEntitiesInRadius(w,player.position(),10,player).forEach(e->CombatUtil.dealDamage(e,player,dps));}
             if(player.tickCount%6==0)ParticleUtil.ring(w,player.position(),5+((160-t)/20),10,ParticleUtil.dust(0.2f,0.7f,0.2f,0.8f),0.05);}
         Object bwt=component.getActiveData("briar_wall_ticks");
         if(bwt instanceof Integer t&&t>0){component.setActiveData("briar_wall_ticks",t-1);
             Object pos=component.getActiveData("briar_wall_pos");
             if(pos instanceof net.minecraft.world.phys.Vec3 bpos&&player.tickCount%5==0){
-                float dmg=(float)(double)component.getActiveData("briar_wall_dmg");
+                float dmg=component.getActiveFloat("briar_wall_dmg");
                 CombatUtil.getEntitiesInRadius(w,bpos,3,player).forEach(e->{CombatUtil.dealDamage(e,player,dmg/20f);CombatUtil.poison(e,2,0);});
                 ParticleUtil.sphere(w,bpos,2,8,ParticleUtil.dust(0.2f,0.7f,0.2f,0.8f));}}
     }

@@ -136,6 +136,18 @@ public class QuirkComponent {
     // ── Active ability data ───────────────────────────────────────────────
     public void   setActiveData(String key, Object val)   { activeAbilityData.put(key, val); }
     public Object getActiveData(String key)                { return activeAbilityData.get(key); }
+    public float  getActiveFloat(String key) {
+        Object value = activeAbilityData.get(key);
+        return value instanceof Number number ? number.floatValue() : 0f;
+    }
+    public double getActiveDouble(String key) {
+        Object value = activeAbilityData.get(key);
+        return value instanceof Number number ? number.doubleValue() : 0d;
+    }
+    public int    getActiveInt(String key) {
+        Object value = activeAbilityData.get(key);
+        return value instanceof Number number ? number.intValue() : 0;
+    }
     public void   clearActiveData(String key)              { activeAbilityData.remove(key); }
 
     // ── Static accessor ───────────────────────────────────────────────────

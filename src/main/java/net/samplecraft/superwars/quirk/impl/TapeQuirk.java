@@ -88,12 +88,12 @@ public class TapeQuirk extends Quirk {
         // Swing collision
         Object st=component.getActiveData("swing_ticks");
         if(st instanceof Integer t&&t>0){component.setActiveData("swing_ticks",t-1);
-            float dmg=(float)(double)component.getActiveData("swing_dmg");
+            float dmg=component.getActiveFloat("swing_dmg");
             CombatUtil.getEntitiesInRadius(w,player.position(),1.5,player).forEach(e->CombatUtil.dealDamage(e,player,dmg/12f));}
         // Tape tornado
         Object tt=component.getActiveData("tape_tornado_ticks");
         if(tt instanceof Integer t&&t>0){component.setActiveData("tape_tornado_ticks",t-1);
-            if(t%20==0){float dmg=(float)(double)component.getActiveData("tape_tornado_dmg");
+            if(t%20==0){float dmg=component.getActiveFloat("tape_tornado_dmg");
                 CombatUtil.getEntitiesInRadius(w,player.position(),3,player).forEach(e->CombatUtil.dealDamage(e,player,dmg));}
             if(player.tickCount%3==0)ParticleUtil.ring(w,player.position(),3,12,ParticleUtil.dust(0.9f,0.9f,0.9f,1f),1);}
     }

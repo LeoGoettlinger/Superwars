@@ -47,7 +47,7 @@ public class CemedineQuirk extends Quirk {
         if(trap instanceof Integer t&&t>0){component.setActiveData("glue_trap_ticks",t-1);
             Object pos=component.getActiveData("glue_trap_pos");
             if(pos instanceof Vec3 tp&&!CombatUtil.getEntitiesInRadius(w,tp,1.5,player).isEmpty()){
-                int dur=(int)(double)component.getActiveData("glue_trap_dur");
+                int dur=component.getActiveInt("glue_trap_dur");
                 CombatUtil.getEntitiesInRadius(w,tp,1.5,player).forEach(e->CombatUtil.root(e,dur));
                 component.clearActiveData("glue_trap_ticks");ParticleUtil.burst(w,tp.add(0,0.5,0),15,ParticleUtil.dust(0.8f,0.8f,0.7f,1.5f),0.2);}
             if(player.tickCount%10==0&&pos instanceof Vec3 tp2)ParticleUtil.burst(w,tp2.add(0,0.05,0),2,ParticleUtil.dust(0.8f,0.8f,0.7f,0.5f),0.05);}

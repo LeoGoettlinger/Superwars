@@ -49,13 +49,13 @@ public class RazorSharpQuirk extends Quirk {
         if(bat instanceof Integer t&&t>0){component.setActiveData("blade_active_ticks",t-1);if(player.tickCount%6==0)ParticleUtil.playerAura(w,player,ParticleUtil.dust(0.3f,0.8f,0.3f,1f),2);}
         Object bst=component.getActiveData("blade_storm_ticks");Object bsh=component.getActiveData("blade_storm_hits");
         if(bst instanceof Integer t&&t>0&&bsh instanceof Integer hits&&hits>0){component.setActiveData("blade_storm_ticks",t-1);
-            if(t%6==0){float dmg=(float)(double)component.getActiveData("blade_storm_dmg");
+            if(t%6==0){float dmg=component.getActiveFloat("blade_storm_dmg");
                 CombatUtil.getEntitiesInCone(w,player.getEyePosition(),player.getLookAngle(),4,15,player).stream().findFirst().ifPresent(e->CombatUtil.dealDamage(e,player,dmg));
                 component.setActiveData("blade_storm_hits",hits-1);
                 ParticleUtil.cone(w,player.getEyePosition(),player.getLookAngle(),4,15,10,ParticleUtil.dust(0.3f,0.8f,0.3f,1.2f));SoundUtil.bladeSlash(w,player.position());}}
         Object mp=component.getActiveData("mantis_pending");
         if(mp instanceof Boolean b&&b&&player.onGround()){
-            float dmg=(float)(double)component.getActiveData("mantis_dmg");
+            float dmg=component.getActiveFloat("mantis_dmg");
             CombatUtil.getEntitiesInRadius(w,player.position(),3,player).forEach(e->CombatUtil.dealDamage(e,player,dmg));
             ParticleUtil.shockwave(w,player.position(),3,2,ParticleUtil.dust(0.3f,0.8f,0.3f,1.5f));SoundUtil.bladeSlash(w,player.position());
             component.clearActiveData("mantis_pending");}

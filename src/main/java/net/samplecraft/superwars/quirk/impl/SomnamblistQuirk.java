@@ -40,12 +40,12 @@ public class SomnamblistQuirk extends Quirk {
         // Active mist cloud
         Object mt=component.getActiveData("mist_ticks");
         if(mt instanceof Integer t&&t>0){component.setActiveData("mist_ticks",t-1);
-            if(t%20==0){double r=(double)component.getActiveData("mist_radius");
+            if(t%20==0){double r=component.getActiveDouble("mist_radius");
                 CombatUtil.getEntitiesInRadius(w,player.position(),r,player).forEach(e->{
                     CombatUtil.applyEffect(e, MobEffects.SLOWNESS,3,2);CombatUtil.applyEffect(e, MobEffects.WEAKNESS,3,1);
                     boolean nightmare=component.getActiveData("nightmare_passive") instanceof Boolean b&&b;
                     if(nightmare)CombatUtil.dealDamage(e,player,2);});}
-            if(player.tickCount%5==0){double r=(double)component.getActiveData("mist_radius");ParticleUtil.ring(w,player.position(),r/2,15,ParticleUtil.dust(0.6f,0.3f,0.8f,0.8f),1);}}
+            if(player.tickCount%5==0){double r=component.getActiveDouble("mist_radius");ParticleUtil.ring(w,player.position(),r/2,15,ParticleUtil.dust(0.6f,0.3f,0.8f,0.8f),1);}}
         // Dream barrier
         Object dbt=component.getActiveData("dream_barrier_ticks");
         if(dbt instanceof Integer t&&t>0){component.setActiveData("dream_barrier_ticks",t-1);

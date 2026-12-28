@@ -56,10 +56,10 @@ public class BloodControlQuirk extends Quirk {
         player.setHealth(Math.min(player.getMaxHealth(),player.getHealth()+0.5f/20f)); // HP regen
         Object tt=component.getActiveData("tendril_ticks");
         if(tt instanceof Integer t&&t>0){component.setActiveData("tendril_ticks",t-1);
-            if(t%20==0){Object uid=component.getActiveData("tendril_target");if(uid instanceof UUID id){var e=w.getEntity(id);if(e instanceof LivingEntity le){CombatUtil.dealDamage(le,player,(float)(double)component.getActiveData("tendril_dps"));}}}}
+            if(t%20==0){Object uid=component.getActiveData("tendril_target");if(uid instanceof UUID id){var e=w.getEntity(id);if(e instanceof LivingEntity le){CombatUtil.dealDamage(le,player,component.getActiveFloat("tendril_dps"));}}}}
         Object bst=component.getActiveData("bloodstorm_ticks");
         if(bst instanceof Integer t&&t>0){component.setActiveData("bloodstorm_ticks",t-1);
-            if(t%20==0){float dps=(float)(double)component.getActiveData("bloodstorm_dps");CombatUtil.getEntitiesInRadius(w,player.position(),4,player).forEach(e->CombatUtil.dealDamage(e,player,dps));}
+            if(t%20==0){float dps=component.getActiveFloat("bloodstorm_dps");CombatUtil.getEntitiesInRadius(w,player.position(),4,player).forEach(e->CombatUtil.dealDamage(e,player,dps));}
             if(player.tickCount%4==0)ParticleUtil.ring(w,player.position(),3,12,ParticleUtil.dust(0.8f,0f,0f,1.2f),0.5);}
         if(player.tickCount%15==0)ParticleUtil.playerAura(w,player,ParticleUtil.dust(0.8f,0f,0f,0.6f),2);}
 }

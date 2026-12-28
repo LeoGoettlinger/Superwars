@@ -93,8 +93,8 @@ public class InfiniteVoidAbility extends UniversalAbility {
         component.setActiveData("iv_ticks", ticks - 1);
 
         ServerLevel world = (net.minecraft.server.level.ServerLevel) player.level();
-        double radius = (double) component.getActiveData("iv_radius");
-        float dps = (float) component.getActiveData("iv_dps");
+        double radius = component.getActiveDouble("iv_radius");
+        float dps = component.getActiveFloat("iv_dps");
 
         // Deal DPS every 20 ticks (1/s)
         if (ticks % 20 == 0) {
@@ -124,7 +124,7 @@ public class InfiniteVoidAbility extends UniversalAbility {
         Object resid = component.getActiveData("iv_residual_ticks");
         if (resid instanceof Integer r && r > 0) {
             component.setActiveData("iv_residual_ticks", r - 1);
-            double rr = (double) component.getActiveData("iv_residual_radius");
+            double rr = component.getActiveDouble("iv_residual_radius");
             if (player.tickCount % 4 == 0) ParticleUtil.ring(world, player.position(), rr, 10, ParticleTypes.END_ROD, 0.1);
             // Slow entities in residual zone
             CombatUtil.getEntitiesInRadius(world, player.position(), rr, player).forEach(e -> CombatUtil.applyEffect(e, MobEffects.SLOWNESS, 2, 1));

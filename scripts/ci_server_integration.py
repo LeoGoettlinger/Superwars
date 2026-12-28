@@ -179,7 +179,7 @@ def main() -> int:
             wait_for_log(process, "[DB] All six database tables, columns, and SQL smoke checks verified.", 30)
             wait_for_log(process, "[DB] SQLite database ready.", 30)
             wait_for_log(process, "SUPERWARS V3 READY", 30)
-            wait_for_log(process, "[CI gameplay] Fake-player Hardening activation, Mana-costed Dash, server tick, and deactivation passed.", 30)
+            wait_for_log(process, "[CI gameplay] All 52 Quirk primaries,", 60)
             active_config_dir = find_normalized_config_dir()
             if active_config_dir is None:
                 raise AssertionError(
@@ -269,7 +269,7 @@ def main() -> int:
             wait_for_log(process, "[DB] All six database tables, columns, and SQL smoke checks verified.", 30)
             wait_for_log(process, "[DB] SQLite database ready.", 30)
             wait_for_log(process, "SUPERWARS V3 READY", 30)
-            wait_for_log(process, "[CI gameplay] Fake-player Hardening activation, Mana-costed Dash, server tick, and deactivation passed.", 30)
+            wait_for_log(process, "[CI gameplay] All 52 Quirk primaries,", 60)
             rcon = connect_rcon(process, password)
             for _ in range(8):
                 reopened_status = re.sub(r"§.", "", rcon.command("superwars db"))
@@ -333,7 +333,7 @@ def main() -> int:
             wait_for_log(process, "[DB] Using SQLite fallback.", 30)
             wait_for_log(process, "[DB] SQLite database ready. Cross-server: NO. Redis sync: NO.", 30)
             wait_for_log(process, "SUPERWARS V3 READY", 30)
-            wait_for_log(process, "[CI gameplay] Fake-player Hardening activation, Mana-costed Dash, server tick, and deactivation passed.", 30)
+            wait_for_log(process, "[CI gameplay] All 52 Quirk primaries,", 60)
             rcon = connect_rcon(process, password)
             fallback_status = re.sub(r"§.", "", rcon.command("superwars db"))
             if ("SQLite" not in fallback_status

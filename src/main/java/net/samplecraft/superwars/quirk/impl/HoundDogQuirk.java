@@ -46,7 +46,7 @@ public class HoundDogQuirk extends Quirk {
         ServerLevel w=(ServerLevel)player.level();
         Object lt=component.getActiveData("lunge_ticks");
         if(lt instanceof Integer t&&t>0){component.setActiveData("lunge_ticks",t-1);
-            if(t==1){float dmg=(float)(double)component.getActiveData("lunge_dmg");CombatUtil.getEntitiesInRadius(w,player.position(),2,player).forEach(e->CombatUtil.dealDamage(e,player,dmg));ParticleUtil.burst(w,player.position(),15,ParticleUtil.dust(0.5f,0.3f,0.1f,1.2f),0.3);}}
+            if(t==1){float dmg=component.getActiveFloat("lunge_dmg");CombatUtil.getEntitiesInRadius(w,player.position(),2,player).forEach(e->CombatUtil.dealDamage(e,player,dmg));ParticleUtil.burst(w,player.position(),15,ParticleUtil.dust(0.5f,0.3f,0.1f,1.2f),0.3);}}
         if(player.tickCount%15==0)ParticleUtil.playerAura(w,player,ParticleUtil.dust(0.5f,0.3f,0.1f,0.6f),2);}
     @Override public void applyPassive(ServerPlayer player,QuirkComponent component){
         // Scent tracking: Glowing on nearby entities with low health

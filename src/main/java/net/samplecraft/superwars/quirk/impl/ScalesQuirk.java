@@ -57,7 +57,7 @@ public class ScalesQuirk extends Quirk {
         if(sst instanceof Integer t&&t>0){component.setActiveData("spike_shell_ticks",t-1);
             if(player.tickCount%5==0)ParticleUtil.playerAura(w,player,ParticleUtil.dust(0.2f,0.5f,0.2f,1f),2);
             // Reflect melee
-            float rdmg=(float)(double)component.getActiveData("spike_shell_dmg");
+            float rdmg=component.getActiveFloat("spike_shell_dmg");
             CombatUtil.getEntitiesInRadius(w,player.position(),1.5,player).forEach(e->CombatUtil.dealDamage(e,player,rdmg*0.5f));}
         Object dt=component.getActiveData("drake_ticks");
         if(dt instanceof Integer t&&t>0){component.setActiveData("drake_ticks",t-1);if(player.tickCount%6==0)ParticleUtil.playerAura(w,player,ParticleUtil.dust(0.2f,0.9f,0.2f,1.5f),3);}

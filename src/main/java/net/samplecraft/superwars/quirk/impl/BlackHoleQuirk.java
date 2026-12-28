@@ -58,7 +58,7 @@ public class BlackHoleQuirk extends Quirk {
         // Event horizon
         Object eh=component.getActiveData("event_horizon_ticks");
         if(eh instanceof Integer t&&t>0){component.setActiveData("event_horizon_ticks",t-1);
-            float dps=(float)(double)component.getActiveData("event_horizon_dps");
+            float dps=component.getActiveFloat("event_horizon_dps");
             if(t%20==0)CombatUtil.getEntitiesInRadius(w,player.position(),15,player).forEach(e->{CombatUtil.dealDamage(e,player,dps);Vec3 pull=player.position().subtract(e.position()).normalize().scale(0.4);e.setDeltaMovement(pull);e.syncVelocity=true;});
             if(player.tickCount%4==0){ParticleUtil.sphere(w,player.position(),15,20,ParticleTypes.PORTAL);ParticleUtil.sphere(w,player.position(),5,15,ParticleTypes.PORTAL);}}
     }

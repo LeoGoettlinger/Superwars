@@ -57,23 +57,23 @@ public class TwinImpactQuirk extends Quirk {
         ServerLevel w=(ServerLevel)player.level();
         Object tst=component.getActiveData("twin_second_ticks");
         if(tst instanceof Integer t&&t>0){component.setActiveData("twin_second_ticks",t-1);
-            if(t==1){Vec3 look=(Vec3)component.getActiveData("twin_second_look");float dmg=(float)(double)component.getActiveData("twin_second_dmg");
+            if(t==1){Vec3 look=(Vec3)component.getActiveData("twin_second_look");float dmg=component.getActiveFloat("twin_second_dmg");
                 CombatUtil.getEntitiesInCone(w,player.getEyePosition(),look,7,15,player).forEach(e->CombatUtil.dealDamage(e,player,dmg));
                 for(int r=1;r<=3;r++)ParticleUtil.ring(w,player.position(),r*2,15,ParticleUtil.dust(1f,1f,1f,2f),0.2);
                 SoundUtil.twinImpactSecond(w,player.position());}}
         // Echo
         Object et=component.getActiveData("echo_ticks");if(et instanceof Integer t&&t>0){component.setActiveData("echo_ticks",t-1);
-            if(t==1){float dmg=(float)(double)component.getActiveData("echo_dmg");
+            if(t==1){float dmg=component.getActiveFloat("echo_dmg");
                 CombatUtil.getEntitiesInRadius(w,(Vec3)component.getActiveData("echo_origin"),6,player).forEach(e->CombatUtil.dealDamage(e,player,dmg));
                 SoundUtil.twinImpactSecond(w,player.position());}}
         // Tremor 2
         Object t2=component.getActiveData("tremor2_ticks");if(t2 instanceof Integer t&&t>0){component.setActiveData("tremor2_ticks",t-1);
-            if(t==1){float dmg=(float)(double)component.getActiveData("tremor2_dmg");
+            if(t==1){float dmg=component.getActiveFloat("tremor2_dmg");
                 CombatUtil.getEntitiesInRadius(w,player.position(),6,player).forEach(e->CombatUtil.dealDamage(e,player,dmg));
                 ParticleUtil.ring(w,player.position(),6,25,ParticleUtil.dust(1f,1f,1f,2f),0.1);SoundUtil.twinImpactSecond(w,player.position());}}
         // Bolt 2
         Object b2=component.getActiveData("bolt2_ticks");if(b2 instanceof Integer t&&t>0){component.setActiveData("bolt2_ticks",t-1);
-            if(t==1){Vec3 dir=(Vec3)component.getActiveData("bolt2_dir");float dmg=(float)(double)component.getActiveData("bolt2_dmg");
+            if(t==1){Vec3 dir=(Vec3)component.getActiveData("bolt2_dir");float dmg=component.getActiveFloat("bolt2_dmg");
                 CombatUtil.getEntitiesInCone(w,player.getEyePosition(),dir,12,5,player).forEach(e->CombatUtil.dealDamage(e,player,dmg));
                 ParticleUtil.beam(w,player.getEyePosition(),player.getEyePosition().add(dir.scale(12)),0.3,ParticleUtil.dust(1f,1f,0.5f,2f));SoundUtil.twinImpactSecond(w,player.position());}}
     }

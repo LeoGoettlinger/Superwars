@@ -51,7 +51,7 @@ public class BigFistQuirk extends Quirk {
     @Override public void tickActive(ServerPlayer player,QuirkComponent component){
         Object gpt=component.getActiveData("gpound_ticks");
         if(gpt instanceof Integer t&&t>0){component.setActiveData("gpound_ticks",t-1);
-            if(t==1&&player.onGround()){float dmg=(float)(double)component.getActiveData("gpound_dmg");
+            if(t==1&&player.onGround()){float dmg=component.getActiveFloat("gpound_dmg");
                 CombatUtil.getEntitiesInRadius((ServerLevel)player.level(),player.position(),5,player).forEach(e->{CombatUtil.dealDamage(e,player,dmg);CombatUtil.knockback(e,player.position(),2);});
                 ParticleUtil.shockwave((ServerLevel)player.level(),player.position(),5,4,ParticleUtil.dust(1f,0.5f,0.5f,1.5f));
                 SoundUtil.bigFistSmash((ServerLevel)player.level(),player.position());}}

@@ -54,7 +54,7 @@ public class HomingQuirk extends Quirk {
     @Override public void tickActive(ServerPlayer player,QuirkComponent component){
         Object rft=component.getActiveData("rapid_fire_ticks");Object rfc=component.getActiveData("rapid_fire_count");
         if(rft instanceof Integer t&&t>0&&rfc instanceof Integer ct&&ct>0){component.setActiveData("rapid_fire_ticks",t-1);
-            if(t%10==0){float dmg=(float)(double)component.getActiveData("rapid_fire_dmg");
+            if(t%10==0){float dmg=component.getActiveFloat("rapid_fire_dmg");
                 var target=CombatUtil.getLookedAtEntity(player,80);
                 if(target!=null){CombatUtil.dealDamage(target,player,dmg);ParticleUtil.beam((ServerLevel)player.level(),player.getEyePosition(),target.position().add(0,1,0),0.4,ParticleUtil.dust(1f,1f,0.5f,1.2f));SoundUtil.homingHit((ServerLevel)player.level(),target.position());}
                 component.setActiveData("rapid_fire_count",ct-1);}}

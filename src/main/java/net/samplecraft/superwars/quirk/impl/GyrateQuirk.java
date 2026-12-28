@@ -45,17 +45,17 @@ public class GyrateQuirk extends Quirk {
         if(gwt instanceof Integer t&&t>0){component.setActiveData("gyrate_window_ticks",t-1);if(player.tickCount%4==0)ParticleUtil.ring(w,player.position(),1,8,ParticleUtil.dust(0.8f,0.5f,0.2f,1f),0.5);}
         // Drill dash
         Object dt=component.getActiveData("drill_ticks");
-        if(dt instanceof Integer t&&t>0){component.setActiveData("drill_ticks",t-1);float dmg=(float)(double)component.getActiveData("drill_dmg");
+        if(dt instanceof Integer t&&t>0){component.setActiveData("drill_ticks",t-1);float dmg=component.getActiveFloat("drill_dmg");
             CombatUtil.getEntitiesInRadius(w,player.position(),1.5,player).stream().findFirst().ifPresent(e->{CombatUtil.dealDamage(e,player,dmg);component.setActiveData("drill_ticks",0);});}
         // Centrifugal
         Object ct=component.getActiveData("centri_ticks");
         if(ct instanceof Integer t&&t>0){component.setActiveData("centri_ticks",t-1);
-            if(t%20==0){float dmg=(float)(double)component.getActiveData("centri_dmg");CombatUtil.getEntitiesInRadius(w,player.position(),2.5,player).forEach(e->CombatUtil.dealDamage(e,player,dmg));}
+            if(t%20==0){float dmg=component.getActiveFloat("centri_dmg");CombatUtil.getEntitiesInRadius(w,player.position(),2.5,player).forEach(e->CombatUtil.dealDamage(e,player,dmg));}
             if(player.tickCount%3==0)ParticleUtil.ring(w,player.position(),2.5,10,ParticleUtil.dust(0.8f,0.5f,0.2f,1f),0.5);}
         // Tornado
         Object tt=component.getActiveData("tornado_ticks");
         if(tt instanceof Integer t&&t>0){component.setActiveData("tornado_ticks",t-1);
-            if(t%20==0){float dmg=(float)(double)component.getActiveData("tornado_dmg");CombatUtil.getEntitiesInRadius(w,player.position(),4,player).forEach(e->{CombatUtil.dealDamage(e,player,dmg);CombatUtil.knockback(e,player.position(),-0.5);});}
+            if(t%20==0){float dmg=component.getActiveFloat("tornado_dmg");CombatUtil.getEntitiesInRadius(w,player.position(),4,player).forEach(e->{CombatUtil.dealDamage(e,player,dmg);CombatUtil.knockback(e,player.position(),-0.5);});}
             if(player.tickCount%2==0)ParticleUtil.ring(w,player.position(),3,15,ParticleUtil.dust(0.8f,0.5f,0.2f,1.2f),0.5);}
     }
 }

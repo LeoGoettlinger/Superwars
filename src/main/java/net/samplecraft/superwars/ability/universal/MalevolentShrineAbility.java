@@ -86,9 +86,9 @@ public class MalevolentShrineAbility extends UniversalAbility {
         component.setActiveData("ms_ticks", ticks - 1);
 
         ServerLevel world = (net.minecraft.server.level.ServerLevel) player.level();
-        double radius = (double) component.getActiveData("ms_radius");
-        float slashDmg = (float) component.getActiveData("ms_slash_dmg");
-        int slashRate = (int) component.getActiveData("ms_slash_rate");
+        double radius = component.getActiveDouble("ms_radius");
+        float slashDmg = component.getActiveFloat("ms_slash_dmg");
+        int slashRate = component.getActiveInt("ms_slash_rate");
 
         // Slashes at the configured rate
         if (ticks % slashRate == 0) {

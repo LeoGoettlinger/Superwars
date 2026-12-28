@@ -151,7 +151,7 @@ public class DarkShadowQuirk extends Quirk {
                 if (uid instanceof java.util.UUID id) {
                     net.minecraft.world.entity.Entity e = w.getEntity(id);
                     if (e instanceof LivingEntity le) {
-                        float dps = (float)(double)component.getActiveData("shadow_grab_dps");
+                        float dps = component.getActiveFloat("shadow_grab_dps");
                         CombatUtil.dealDamage(le, player, dps);
                     }
                 }
@@ -163,7 +163,7 @@ public class DarkShadowQuirk extends Quirk {
         if (ragTicks instanceof Integer t && t > 0) {
             component.setActiveData("ragnarok_ticks", t - 1);
             if (t % 20 == 0) { // once per second
-                float dmg = (float)(double)component.getActiveData("ragnarok_damage");
+                float dmg = component.getActiveFloat("ragnarok_damage");
                 List<LivingEntity> hits = CombatUtil.getEntitiesInRadius(w, player.position(), 6, player);
                 for (LivingEntity e : hits) CombatUtil.dealDamage(e, player, dmg);
             }

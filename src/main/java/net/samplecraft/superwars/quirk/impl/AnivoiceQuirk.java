@@ -90,7 +90,7 @@ public class AnivoiceQuirk extends Quirk {
         Object st=component.getActiveData("swarm_ticks");
         if(st instanceof Integer t&&t>0){
             component.setActiveData("swarm_ticks",t-1);
-            if(t%20==0){float dps=(float)(double)component.getActiveData("swarm_dps");
+            if(t%20==0){float dps=component.getActiveFloat("swarm_dps");
                 CombatUtil.getEntitiesInRadius(w,player.position(),10,player).stream().filter(e->!(e instanceof Animal)).limit(1)
                     .forEach(e->CombatUtil.dealDamage(e,player,dps));
                 ParticleUtil.burst(w,player.position().add(0,2,0),8,ParticleTypes.POOF,0.5);}
@@ -99,7 +99,7 @@ public class AnivoiceQuirk extends Quirk {
         Object bat=component.getActiveData("beast_army_ticks");
         if(bat instanceof Integer t&&t>0){
             component.setActiveData("beast_army_ticks",t-1);
-            if(t%20==0){float dmg=(float)(double)component.getActiveData("beast_army_dmg");
+            if(t%20==0){float dmg=component.getActiveFloat("beast_army_dmg");
                 CombatUtil.getEntitiesInRadius(w,player.position(),20,player).stream().filter(e->!(e instanceof Animal)).limit(3)
                     .forEach(e->CombatUtil.dealDamage(e,player,dmg));}
             if(player.tickCount%8==0)ParticleUtil.sphere(w,player.position(),5,10,ParticleTypes.HAPPY_VILLAGER);

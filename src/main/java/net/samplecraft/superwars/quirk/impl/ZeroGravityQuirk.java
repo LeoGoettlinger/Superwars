@@ -202,7 +202,7 @@ public class ZeroGravityQuirk extends Quirk {
             // Check for entity collision
             List<LivingEntity> nearby = CombatUtil.getEntitiesInRadius(world, player.position(), 1.5, player);
             if (!nearby.isEmpty()) {
-                float dmg = (float)(double)component.getActiveData("comet_home_damage");
+                float dmg = component.getActiveFloat("comet_home_damage");
                 for (LivingEntity e : nearby) CombatUtil.dealDamage(e, player, dmg);
                 component.clearActiveData("comet_home_ticks");
             }

@@ -83,12 +83,12 @@ public class PopOffQuirk extends Quirk {
         // Grape rush collision
         Object grt=component.getActiveData("grape_rush_ticks");
         if(grt instanceof Integer t&&t>0){component.setActiveData("grape_rush_ticks",t-1);
-            float dmg=(float)(double)component.getActiveData("grape_rush_dmg");
+            float dmg=component.getActiveFloat("grape_rush_dmg");
             CombatUtil.getEntitiesInRadius(w,player.position(),1.5,player).forEach(e->CombatUtil.dealDamage(e,player,dmg/20f));}
         // Pop bomb countdown
         Object pbt=component.getActiveData("pop_bomb_ticks");
         if(pbt instanceof Integer t&&t>0){component.setActiveData("pop_bomb_ticks",t-1);
-            if(t==1){Vec3 pos=(Vec3)component.getActiveData("pop_bomb_pos");float dmg=(float)(double)component.getActiveData("pop_bomb_dmg");
+            if(t==1){Vec3 pos=(Vec3)component.getActiveData("pop_bomb_pos");float dmg=component.getActiveFloat("pop_bomb_dmg");
                 CombatUtil.getEntitiesInRadius(w,pos,3,player).forEach(e->CombatUtil.dealDamage(e,player,dmg));
                 ParticleUtil.burst(w,pos.add(0, 1, 0),30,ParticleUtil.dust(0.5f,0.2f,0.6f,1.5f),0.5);
                 SoundUtil.popOffStick(w,pos);component.clearActiveData("pop_bomb_ticks");}}

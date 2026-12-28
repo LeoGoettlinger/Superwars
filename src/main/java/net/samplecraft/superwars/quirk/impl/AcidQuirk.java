@@ -37,7 +37,7 @@ public class AcidQuirk extends Quirk {
                 if(i%20==0){
                     ServerLevel w=(ServerLevel)p.level();
                     List<LivingEntity> hits=CombatUtil.getEntitiesInRadius(w,p.position(),3,p);
-                    float dps=(float)(double)c.getActiveData("acid_puddle_dps");
+                    float dps=c.getActiveFloat("acid_puddle_dps");
                     for(LivingEntity e:hits){ CombatUtil.dealDamage(e,p,dps); CombatUtil.poison(e,2,0); }
                     ParticleUtil.ring(w,p.position(),3,15,ParticleUtil.dust(0.9f,0.3f,0.8f,1f),0.05);
                 }

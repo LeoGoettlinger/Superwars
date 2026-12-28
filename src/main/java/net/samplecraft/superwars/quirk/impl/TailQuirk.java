@@ -79,7 +79,7 @@ public class TailQuirk extends Quirk {
         Object tt=component.getActiveData("tornado_ticks");
         if(tt instanceof Integer t&&t>0){
             component.setActiveData("tornado_ticks",t-1);
-            if(t%20==0){float dmg=(float)(double)component.getActiveData("tornado_dmg");
+            if(t%20==0){float dmg=component.getActiveFloat("tornado_dmg");
                 CombatUtil.getEntitiesInRadius((ServerLevel)player.level(),player.position().subtract(0,1,0),2,player).forEach(e->CombatUtil.dealDamage(e,player,dmg));}
             if(player.tickCount%4==0)ParticleUtil.ring((ServerLevel)player.level(),player.position(),1.5,10,ParticleUtil.dust(0.6f,0.5f,0.4f,1f),0);
         }
@@ -87,7 +87,7 @@ public class TailQuirk extends Quirk {
         Object ist=component.getActiveData("inf_spin_ticks");
         if(ist instanceof Integer t&&t>0){
             component.setActiveData("inf_spin_ticks",t-1);
-            float dmg=(float)(double)component.getActiveData("inf_spin_dmg");
+            float dmg=component.getActiveFloat("inf_spin_dmg");
             CombatUtil.getEntitiesInRadius((ServerLevel)player.level(),player.position(),2,player).forEach(e->CombatUtil.dealDamage(e,player,dmg/20f));
             if(player.tickCount%3==0)ParticleUtil.ring((ServerLevel)player.level(),player.position(),2,12,ParticleUtil.dust(0.6f,0.5f,0.4f,1.2f),1);
         }
