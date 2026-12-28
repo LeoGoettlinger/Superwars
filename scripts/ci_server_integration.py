@@ -80,7 +80,7 @@ def wait_for_log(proc: subprocess.Popen[bytes], marker: str, timeout: int) -> No
             print(f"PASS: observed server marker: {marker}", flush=True)
             return
         if proc.poll() is not None:
-            tail = "\n".join(log_text().splitlines()[-16:])
+            tail = "\n".join(log_text().splitlines()[-120:])
             raise RuntimeError(
                 f"Server exited with {proc.returncode} before marker: {marker}. "
                 f"Last server log lines:\n{tail}"
