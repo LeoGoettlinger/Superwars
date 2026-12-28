@@ -127,6 +127,7 @@ tasks.register('verifyConfigurationValidation', JavaExec) {
 
 tasks.matching { it.name == 'runServer' }.configureEach {
     dependsOn tasks.named('testClasses')
+    classpath += sourceSets.test.output
 }
 
 tasks.named('check') {
