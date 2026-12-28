@@ -8,6 +8,13 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntitySpawnReason;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.phys.AABB;
 import net.samplecraft.superwars.SuperwarsMain;
 import net.samplecraft.superwars.ability.universal.UniversalAbility;
@@ -18,6 +25,7 @@ import net.samplecraft.superwars.quirk.base.SubAbility;
 import net.samplecraft.superwars.registry.AbilityRegistry;
 import net.samplecraft.superwars.registry.QuirkRegistry;
 import net.samplecraft.superwars.scoreboard.DomainBossBar;
+import net.samplecraft.superwars.util.CombatUtil;
 
 import java.nio.charset.StandardCharsets;
 import java.util.HashSet;
@@ -35,6 +43,7 @@ public final class ServerAbilityGameplayProbe {
     private static void runAllGameplayProbes(MinecraftServer server) {
         SuperwarsMain.LOGGER.info("[CI gameplay] Starting exhaustive ability runtime probe.");
         verifyHardeningAndDash(server);
+        verifyHomingPrimaryDamagesNearbyTarget(server);
         verifyChargedHomingSubAbility(server);
         verifyHalfColdHoldThreshold(server);
         int primaryCount = 0;
@@ -272,6 +281,48 @@ public final class ServerAbilityGameplayProbe {
         require(fireBefore - fireMana.getCurrentMana() == 18f,
             "The hold/fire branch must consume its distinct level-10 Mana cost");
         cleanupNearbyEntities(world, firePlayer);
+    }
+
+    private static void verifyHomingPrimaryDamagesNearbyTarget(MinecraftServer server) {
+        ServerLevel world = server.overworld();
+        ServerPlayer player = fakePlayer(world, "homing-primary-target-damage");
+        Quirk homing = QuirkRegistry.get("homing");
+        require(homing != null, "Homing must be registered before target-damage probing");
+        QuirkComponent component = QuirkComponent.get(player);
+        component.setQuirk(homing.getId());
+        component.setQuirkLevel(10);
+        ManaComponent mana = prepareMana(player);
+        LivingEntity target = spawnCombatProbeTarget(world, player);
+
+        var candidates = CombatUtil.getEntitiesInRadius(world, player.position(), 60, player);
+        require(candidates.contains(target),
+            "The in-world nearby-entity query must include the target: player=" + player.position()
+                + ", target=" + target.position() + ", candidates=" + candidates.size());
+        float healthBefore = target.getHealth();
+        float manaBefore = mana.getCurrentMana();
+        require(homing.activate(player, component, 1_200),
+            "Homing primary should activate while a durable target is inside its attack range");
+        require(target.getHealth() < healthBefore,
+            "Homing primary must damage a nearby target using its sight-line or radius fallback");
+        require(mana.getCurrentMana() < manaBefore && component.getCooldownTicks("primary") > 0,
+            "A target-damaging Homing primary must spend Mana and start its cooldown");
+        cleanupNearbyEntities(world, player);
+    }
+
+    private static LivingEntity spawnCombatProbeTarget(ServerLevel world, ServerPlayer player) {
+        EntityType<?> sheepType = BuiltInRegistries.ENTITY_TYPE
+            .get(Identifier.fromNamespaceAndPath("minecraft", "sheep")).orElseThrow().value();
+        Entity created = sheepType.create(world, EntitySpawnReason.TRIGGERED);
+        require(created instanceof LivingEntity,
+            "Minecraft must construct the living target used by the combat probe");
+        LivingEntity target = (LivingEntity) created;
+        if (target instanceof Mob mob) mob.setNoAi(true);
+        var maxHealth = target.getAttribute(Attributes.MAX_HEALTH);
+        if (maxHealth != null) maxHealth.setBaseValue(1_024.0);
+        target.setHealth(1_024.0f);
+        target.setPos(player.getX() + 2.0, player.getY(), player.getZ());
+        require(world.addFreshEntity(target), "The combat target must be added to the live ServerLevel");
+        return target;
     }
 
     private static void verifyChargedHomingSubAbility(MinecraftServer server) {
