@@ -49,6 +49,8 @@ public final class ServerAbilityGameplayProbe {
                 primaryState.setQuirkLevel(quirkLevel);
                 prepareMana(primaryPlayer);
                 primaryPlayer.tickCount = 1;
+                SuperwarsMain.LOGGER.info(
+                    "[CI gameplay] Running Quirk primary {} at level {}.", quirk.getId(), quirkLevel);
                 try {
                     if (quirk.activate(primaryPlayer, primaryState, 1_200)) {
                         primarySuccessCount++;
@@ -170,6 +172,7 @@ public final class ServerAbilityGameplayProbe {
         require(hardening.activate(player, component, 0), "Hardening should deactivate cleanly");
         require(!component.isToggleActive("hardened"), "Hardening toggle must turn off");
         require(!player.hasEffect(MobEffects.SLOWNESS), "Deactivating Hardening must remove Slowness");
+        player.discard();
     }
 
     private static ServerPlayer fakePlayer(ServerLevel world, String label) {
@@ -192,6 +195,9 @@ public final class ServerAbilityGameplayProbe {
                 candidate -> !(candidate instanceof ServerPlayer))) {
             entity.discard();
         }
+        // Fake players remain real ServerPlayer entities in the level. Remove each after its
+        // isolated case so area abilities cannot target an ever-growing pile of previous probes.
+        player.discard();
     }
 
     private static void require(boolean condition, String message) {
