@@ -338,7 +338,8 @@ public final class ServerAbilityGameplayProbe {
         var maxHealth = target.getAttribute(Attributes.MAX_HEALTH);
         if (maxHealth != null) maxHealth.setBaseValue(1_024.0);
         target.setHealth(1_024.0f);
-        target.setPos(player.getX(), player.getY() + 1.0, player.getZ() + distance);
+        var targetCenter = player.getEyePosition().add(player.getLookAngle().scale(distance));
+        target.setPos(targetCenter.x, targetCenter.y - target.getBbHeight() / 2.0, targetCenter.z);
         require(world.addFreshEntity(target), "The combat target must be inserted into the live ServerLevel");
         return target;
     }
