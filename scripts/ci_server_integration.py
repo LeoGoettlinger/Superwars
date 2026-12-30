@@ -193,6 +193,7 @@ def main() -> int:
             wait_for_log(process, "SUPERWARS V3 READY", 30)
             wait_for_log(process, "[CI gameplay] All 52 Quirk primaries were exercised", 120)
             wait_for_log(process, "[CI gameplay] Big Fist Double Chop damaged a nearby live target", 120)
+            wait_for_log(process, "[CI gameplay] Acid Supernova damaged and poisoned a nearby live target", 120)
             active_config_dir = find_normalized_config_dir()
             if active_config_dir is None:
                 raise AssertionError(

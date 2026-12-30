@@ -39,6 +39,8 @@ public final class ServerAbilityGameplayProbe {
                                       ManaComponent mana, Quirk homing, LivingEntity target) {}
     private record BigFistProbeFixture(ServerPlayer player, QuirkComponent component,
                                        ManaComponent mana, SubAbility doubleChop, LivingEntity target) {}
+    private record AcidProbeFixture(ServerPlayer player, QuirkComponent component,
+                                    ManaComponent mana, SubAbility supernova, LivingEntity target) {}
 
     private ServerAbilityGameplayProbe() {}
 
@@ -48,23 +50,29 @@ public final class ServerAbilityGameplayProbe {
                 new java.util.concurrent.atomic.AtomicReference<>();
             java.util.concurrent.atomic.AtomicReference<BigFistProbeFixture> bigFistFixture =
                 new java.util.concurrent.atomic.AtomicReference<>();
+            java.util.concurrent.atomic.AtomicReference<AcidProbeFixture> acidFixture =
+                new java.util.concurrent.atomic.AtomicReference<>();
             java.util.concurrent.atomic.AtomicBoolean ran = new java.util.concurrent.atomic.AtomicBoolean();
             ServerTickEvents.END_SERVER_TICK.register(tickServer -> {
                 if (tickServer != server || ran.get()) return;
-                if (homingFixture.get() == null || bigFistFixture.get() == null) {
-                    // Spawn both cases on one completed tick, then test after entity sections have indexed them.
+                if (homingFixture.get() == null || bigFistFixture.get() == null || acidFixture.get() == null) {
+                    // Spawn all cases on one completed tick, then test after entity sections have indexed them.
                     if (homingFixture.get() == null) homingFixture.set(prepareHomingProbeFixture(server));
                     if (bigFistFixture.get() == null) bigFistFixture.set(prepareBigFistProbeFixture(server));
+                    if (acidFixture.get() == null) acidFixture.set(prepareAcidProbeFixture(server));
                     return;
                 }
                 if (ran.compareAndSet(false, true)) {
                     verifyHomingPrimaryDamagesNearbyTarget(tickServer, homingFixture.get());
                     verifyBigFistDoubleChopDamagesNearbyTarget(tickServer, bigFistFixture.get());
+                    verifyAcidSupernovaDamagesAndPoisonsNearbyTarget(acidFixture.get());
                     runAllGameplayProbes(tickServer);
                     homingFixture.get().target().discard();
                     homingFixture.get().player().discard();
                     bigFistFixture.get().target().discard();
                     bigFistFixture.get().player().discard();
+                    acidFixture.get().target().discard();
+                    acidFixture.get().player().discard();
                 }
             });
         });
@@ -348,6 +356,24 @@ public final class ServerAbilityGameplayProbe {
         return new BigFistProbeFixture(player, component, mana, doubleChop, target);
     }
 
+    private static AcidProbeFixture prepareAcidProbeFixture(MinecraftServer server) {
+        ServerLevel world = server.overworld();
+        ServerPlayer player = fakePlayer(world, "acid-supernova-target-damage");
+        player.setPos(200.5, 64.0, 200.5);
+        Quirk acid = QuirkRegistry.get("acid");
+        require(acid != null, "Acid must be registered before Supernova damage probing");
+        QuirkComponent component = QuirkComponent.get(player);
+        component.setQuirk(acid.getId());
+        component.setQuirkLevel(10);
+        SubAbility supernova = acid.getSubAbilities().stream()
+            .filter(ability -> ability.getId().equals("supernova"))
+            .findFirst().orElseThrow(() -> new AssertionError("Acid Supernova was not registered"));
+        component.setSubAbilityLevel(supernova.getId(), 1);
+        ManaComponent mana = prepareMana(player);
+        LivingEntity target = spawnCombatProbeTarget(world, player);
+        return new AcidProbeFixture(player, component, mana, supernova, target);
+    }
+
     private static void verifyHomingPrimaryDamagesNearbyTarget(
             MinecraftServer server, HomingProbeFixture fixture) {
         ServerLevel world = server.overworld();
@@ -392,6 +418,28 @@ public final class ServerAbilityGameplayProbe {
             "A target-damaging Double Chop must spend Mana and start its configured sub-ability cooldown");
         SuperwarsMain.LOGGER.info(
             "[CI gameplay] Big Fist Double Chop damaged a nearby live target through the network activation handler.");
+    }
+
+    private static void verifyAcidSupernovaDamagesAndPoisonsNearbyTarget(AcidProbeFixture fixture) {
+        ServerPlayer player = fixture.player();
+        LivingEntity target = fixture.target();
+        var candidates = CombatUtil.getEntitiesInRadius((ServerLevel) player.level(), player.position(), 6, player);
+        require(candidates.contains(target), "Acid Supernova's live radius query must include its isolated target");
+
+        float healthBefore = target.getHealth();
+        float manaBefore = fixture.mana().getCurrentMana();
+        String key = "sub" + fixture.supernova().getSlotIndex();
+        AbilityActivationHandler.handleInput(player, key, true, 2_200);
+        AbilityActivationHandler.handleInput(player, key, false, 2_201);
+        require(target.getHealth() < healthBefore,
+            "Network-dispatched Acid Supernova must damage a nearby live target");
+        require(target.hasEffect(MobEffects.POISON),
+            "Acid Supernova must apply its configured poison effect to a nearby target");
+        require(fixture.mana().getCurrentMana() < manaBefore
+                && fixture.component().getCooldownTicks("sub_" + fixture.supernova().getId()) > 0,
+            "A target-damaging Acid Supernova must spend Mana and start its cooldown");
+        SuperwarsMain.LOGGER.info(
+            "[CI gameplay] Acid Supernova damaged and poisoned a nearby live target through the network activation handler.");
     }
 
     private static LivingEntity spawnCombatProbeTarget(ServerLevel world, ServerPlayer player) {
