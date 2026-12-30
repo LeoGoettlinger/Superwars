@@ -286,10 +286,14 @@ public final class ServerAbilityGameplayProbe {
                 "Chidori must activate at its 15-tick minimum charge");
             float targetHealthBefore = target.getHealth();
             ability.tickActive(player, component, 4);
-            require(target.getHealth() < targetHealthBefore
-                    && target.hasEffect(MobEffects.SLOWNESS)
-                    && target.hasEffect(MobEffects.WEAKNESS),
-                "Level-4 Chidori's active dash must damage and debuff a nearby live target");
+            require(target.getHealth() < targetHealthBefore,
+                "Level-4 Chidori must damage its in-radius live target: before=" + targetHealthBefore
+                    + ", after=" + target.getHealth() + ", distance=" + player.distanceTo(target)
+                    + ", dashTicks=" + component.getActiveData("chidori_dash_ticks"));
+            require(target.hasEffect(MobEffects.SLOWNESS) && target.hasEffect(MobEffects.WEAKNESS),
+                "Level-4 Chidori must apply Slowness and Weakness on impact: slowness="
+                    + target.hasEffect(MobEffects.SLOWNESS) + ", weakness="
+                    + target.hasEffect(MobEffects.WEAKNESS));
             require(mana.getCurrentMana() < manaBefore
                     && component.getCooldownTicks("ua_chidori") > 0,
                 "A successful Chidori impact must consume Mana and start cooldown");
