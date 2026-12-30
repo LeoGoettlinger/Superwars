@@ -200,6 +200,7 @@ def main() -> int:
             wait_for_log(process, "[CI gameplay] Infinite Void's domain pulse damaged and rooted a live target", 120)
             wait_for_log(process, "[CI gameplay] Malevolent Shrine's first domain slash damaged a live target", 120)
             wait_for_log(process, "[CI gameplay] All five Universal Abilities safely rejected out-of-range levels", 120)
+            wait_for_log(process, "[CI gameplay] Universal Ability unlock and upgrade MP transactions passed", 120)
             active_config_dir = find_normalized_config_dir()
             if active_config_dir is None:
                 raise AssertionError(

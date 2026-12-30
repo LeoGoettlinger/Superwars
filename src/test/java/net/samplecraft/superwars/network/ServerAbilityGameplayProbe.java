@@ -129,6 +129,7 @@ public final class ServerAbilityGameplayProbe {
     private static void runAllGameplayProbes(MinecraftServer server) {
         SuperwarsMain.LOGGER.info("[CI gameplay] Starting exhaustive ability runtime probe.");
         verifyInvalidUniversalLevelsRejected(server);
+        verifyUniversalUpgradeTransactions(server);
         verifyHardeningAndDash(server);
         verifyChargedHomingSubAbility(server);
         verifyHalfColdHoldThreshold(server);
@@ -450,6 +451,53 @@ public final class ServerAbilityGameplayProbe {
                 "[CI gameplay] All five Universal Abilities safely rejected out-of-range levels through input dispatch.");
         } finally {
             AbilityChargeTracker.clear(player.getUUID());
+            player.discard();
+        }
+    }
+
+    private static void verifyUniversalUpgradeTransactions(MinecraftServer server) {
+        ServerPlayer player = fakePlayer(server.overworld(), "universal-upgrade-transactions");
+        QuirkComponent component = QuirkComponent.get(player);
+        String abilityId = "rasengan";
+        try {
+            component.setMagicPoints(99);
+            net.samplecraft.superwars.upgrade.UpgradeHandler.handleUniversalUpgrade(player, abilityId);
+            require(component.getUniversalAbilityLevel(abilityId) == 0
+                    && component.getMagicPoints() == 99,
+                "Insufficient MP must not partially unlock a Universal Ability");
+
+            component.setMagicPoints(100);
+            net.samplecraft.superwars.upgrade.UpgradeHandler.handleUniversalUpgrade(player, abilityId);
+            require(component.getUniversalAbilityLevel(abilityId) == 1
+                    && component.getMagicPoints() == 0,
+                "The exact unlock cost must atomically unlock Rasengan and debit MP");
+
+            component.setMagicPoints(79);
+            net.samplecraft.superwars.upgrade.UpgradeHandler.handleUniversalUpgrade(player, abilityId);
+            require(component.getUniversalAbilityLevel(abilityId) == 1
+                    && component.getMagicPoints() == 79,
+                "Insufficient MP must not partially upgrade a Universal Ability");
+
+            component.setMagicPoints(80);
+            net.samplecraft.superwars.upgrade.UpgradeHandler.handleUniversalUpgrade(player, abilityId);
+            require(component.getUniversalAbilityLevel(abilityId) == 2
+                    && component.getMagicPoints() == 0,
+                "The exact tier-2 cost must upgrade Rasengan and debit MP");
+
+            component.setUniversalAbilityLevel(abilityId, 4);
+            component.setMagicPoints(500);
+            net.samplecraft.superwars.upgrade.UpgradeHandler.handleUniversalUpgrade(player, abilityId);
+            require(component.getUniversalAbilityLevel(abilityId) == 4
+                    && component.getMagicPoints() == 500,
+                "A maximum-level ability must not consume MP or advance beyond its cap");
+
+            net.samplecraft.superwars.upgrade.UpgradeHandler.handleUniversalUpgrade(player, "not_registered");
+            require(component.getMagicPoints() == 500,
+                "Unknown Universal Ability upgrade IDs must not spend MP");
+            SuperwarsMain.LOGGER.info(
+                "[CI gameplay] Universal Ability unlock and upgrade MP transactions passed exact-cost, insufficient-cost, and max-level cases.");
+        } finally {
+            net.samplecraft.superwars.admin.MpTransactionLog.clear(player.getUUID());
             player.discard();
         }
     }
