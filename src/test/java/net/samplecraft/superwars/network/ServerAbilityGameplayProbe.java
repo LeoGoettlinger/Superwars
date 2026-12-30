@@ -416,7 +416,8 @@ public final class ServerAbilityGameplayProbe {
     private static ShadowCloneProbeFixture prepareShadowCloneProbeFixture(MinecraftServer server) {
         ServerLevel world = server.overworld();
         ServerPlayer player = fakePlayer(world, "shadow-clone-network-spawn-regression");
-        player.setPos(400.5, 64.0, 400.5);
+        // Keep summoned entities in the always-loaded spawn chunk for deterministic tick/query coverage.
+        player.setPos(8.5, 64.0, 8.5);
         QuirkComponent component = QuirkComponent.get(player);
         component.setUniversalAbilityLevel("shadow_clone", 4);
         ManaComponent mana = prepareMana(player);
@@ -537,7 +538,9 @@ public final class ServerAbilityGameplayProbe {
         int expectedCount = Math.min(4, net.samplecraft.superwars.config.SuperwarsConfig.get().maxClonesPerPlayer);
         require(clones.size() == expectedCount,
             "Network-dispatched level-4 Shadow Clone must spawn the configured number of clones after a world tick: expected "
-                + expectedCount + ", found " + clones.size());
+                + expectedCount + ", found " + clones.size() + ", chunkLoaded="
+                + world.hasChunkAt(player.blockPosition()) + ", nearbyEntities="
+                + world.getEntitiesOfClass(Entity.class, bounds, entity -> true).size());
         for (ShadowCloneEntity clone : clones) {
             var maxHealth = clone.getAttribute(Attributes.MAX_HEALTH);
             var attackDamage = clone.getAttribute(Attributes.ATTACK_DAMAGE);
