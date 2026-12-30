@@ -10,7 +10,8 @@ public final class ComponentPersistenceSelfTest {
     public static void main(String[] args) {
         verifiesPersistentStateRoundTripAndTransientReset();
         verifiesMalformedLevelAndMpAreNormalized();
-        System.out.println("PASS: Quirk component persistence preserves durable state and normalizes malformed bounds");
+        verifiesMalformedManaSnapshotsAreSafe();
+        System.out.println("PASS: component persistence preserves durable state, resets transient state, and normalizes malformed bounds");
     }
 
     private static void verifiesPersistentStateRoundTripAndTransientReset() {
@@ -58,6 +59,49 @@ public final class ComponentPersistenceSelfTest {
             "Malformed persisted Quirk levels must clamp to the supported maximum");
         require(restored.getMagicPoints() == 0,
             "Malformed negative persisted MP must not create a negative balance");
+    }
+
+    private static void verifiesMalformedManaSnapshotsAreSafe() {
+        ManaComponent template = new ManaComponent(null);
+        float fallbackRegen = template.getRegenPerSecond();
+        JsonObject encoded = ManaComponent.CODEC.encodeStart(JsonOps.INSTANCE, template)
+            .result().orElseThrow().getAsJsonObject().deepCopy();
+        encoded.addProperty("currentMana", 500f);
+        encoded.addProperty("maxMana", 100f);
+        encoded.addProperty("regenPerSecond", Float.NaN);
+        encoded.addProperty("efficiencyModifier", 2f);
+        encoded.addProperty("poolLevel", 99);
+        encoded.addProperty("regenLevel", -1);
+        encoded.addProperty("efficiencyLevel", 99);
+
+        ManaComponent restored = ManaComponent.CODEC.parse(JsonOps.INSTANCE, encoded)
+            .result().orElseThrow();
+        require(restored.getCurrentMana() == restored.getMaxMana()
+                && restored.getMaxMana() == 100f,
+            "Persisted Mana above its maximum must be clamped to the valid pool");
+        require(restored.getRegenPerSecond() == fallbackRegen
+                && restored.getEfficiencyModifier() == 0.99f,
+            "NaN regen must recover and over-100% efficiency must not create negative costs");
+        require(restored.getPoolLevel() == 5 && restored.getRegenLevel() == 0
+                && restored.getEfficiencyLevel() == 3,
+            "Persisted Mana upgrade levels must clamp to their supported ranges");
+        float manaBefore = restored.getCurrentMana();
+        require(restored.consume(10f) && restored.getCurrentMana() < manaBefore,
+            "A malformed efficiency snapshot must never make consuming Mana increase the pool");
+
+        encoded.addProperty("currentMana", Float.NaN);
+        encoded.addProperty("maxMana", -1f);
+        encoded.addProperty("regenPerSecond", -10f);
+        encoded.addProperty("efficiencyModifier", Float.NaN);
+        ManaComponent fallback = ManaComponent.CODEC.parse(JsonOps.INSTANCE, encoded)
+            .result().orElseThrow();
+        require(Float.isFinite(fallback.getCurrentMana()) && Float.isFinite(fallback.getMaxMana())
+                && Float.isFinite(fallback.getRegenPerSecond())
+                && Float.isFinite(fallback.getEfficiencyModifier())
+                && fallback.getMaxMana() > 0f && fallback.getCurrentMana() == 0f
+                && fallback.getRegenPerSecond() == fallbackRegen
+                && fallback.getEfficiencyModifier() == 0f,
+            "Non-finite and negative persisted Mana values must recover to safe finite defaults");
     }
 
     private static void require(boolean condition, String message) {
