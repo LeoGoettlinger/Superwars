@@ -47,6 +47,9 @@ public final class ServerAbilityGameplayProbe {
                                         ManaComponent mana, LivingEntity target) {}
     private record ShadowCloneProbeFixture(ServerPlayer player, QuirkComponent component,
                                            ManaComponent mana) {}
+    private record LiveUniversalTargetFixture(String abilityId, ServerPlayer player,
+                                              QuirkComponent component, ManaComponent mana,
+                                              LivingEntity target) {}
 
     private ServerAbilityGameplayProbe() {}
 
@@ -62,18 +65,31 @@ public final class ServerAbilityGameplayProbe {
                 new java.util.concurrent.atomic.AtomicReference<>();
             java.util.concurrent.atomic.AtomicReference<ShadowCloneProbeFixture> shadowCloneFixture =
                 new java.util.concurrent.atomic.AtomicReference<>();
+            java.util.concurrent.atomic.AtomicReference<LiveUniversalTargetFixture> chidoriFixture =
+                new java.util.concurrent.atomic.AtomicReference<>();
+            java.util.concurrent.atomic.AtomicReference<LiveUniversalTargetFixture> infiniteVoidFixture =
+                new java.util.concurrent.atomic.AtomicReference<>();
+            java.util.concurrent.atomic.AtomicReference<LiveUniversalTargetFixture> shrineFixture =
+                new java.util.concurrent.atomic.AtomicReference<>();
             java.util.concurrent.atomic.AtomicInteger stage = new java.util.concurrent.atomic.AtomicInteger();
             ServerTickEvents.END_SERVER_TICK.register(tickServer -> {
                 if (tickServer != server || stage.get() >= 3) return;
                 if (homingFixture.get() == null || bigFistFixture.get() == null
                         || acidFixture.get() == null || rasenganFixture.get() == null
-                        || shadowCloneFixture.get() == null) {
+                        || shadowCloneFixture.get() == null || chidoriFixture.get() == null
+                        || infiniteVoidFixture.get() == null || shrineFixture.get() == null) {
                     // Spawn all cases on one completed tick, then test after entity sections have indexed them.
                     if (homingFixture.get() == null) homingFixture.set(prepareHomingProbeFixture(server));
                     if (bigFistFixture.get() == null) bigFistFixture.set(prepareBigFistProbeFixture(server));
                     if (acidFixture.get() == null) acidFixture.set(prepareAcidProbeFixture(server));
                     if (rasenganFixture.get() == null) rasenganFixture.set(prepareRasenganProbeFixture(server));
                     if (shadowCloneFixture.get() == null) shadowCloneFixture.set(prepareShadowCloneProbeFixture(server));
+                    if (chidoriFixture.get() == null) chidoriFixture.set(prepareLiveUniversalTargetFixture(
+                        server, "chidori-live-target-impact", "chidori", 640.5, 640.5));
+                    if (infiniteVoidFixture.get() == null) infiniteVoidFixture.set(prepareLiveUniversalTargetFixture(
+                        server, "infinite-void-live-target-tick", "infinite_void", 704.5, 704.5));
+                    if (shrineFixture.get() == null) shrineFixture.set(prepareLiveUniversalTargetFixture(
+                        server, "malevolent-shrine-live-target-slash", "malevolent_shrine", 768.5, 768.5));
                     return;
                 }
                 if (stage.compareAndSet(0, 1)) {
@@ -81,6 +97,9 @@ public final class ServerAbilityGameplayProbe {
                     verifyBigFistDoubleChopDamagesNearbyTarget(tickServer, bigFistFixture.get());
                     verifyAcidSupernovaDamagesAndPoisonsNearbyTarget(acidFixture.get());
                     verifyChargedRasenganDamagesAndRootsTarget(rasenganFixture.get());
+                    verifyChidoriLiveTargetImpact(chidoriFixture.get());
+                    verifyInfiniteVoidLiveTargetTick(infiniteVoidFixture.get());
+                    verifyMalevolentShrineLiveTargetSlash(shrineFixture.get());
                     activateShadowCloneFromNetwork(shadowCloneFixture.get());
                     return;
                 }
@@ -111,9 +130,6 @@ public final class ServerAbilityGameplayProbe {
         verifyHardeningAndDash(server);
         verifyChargedHomingSubAbility(server);
         verifyHalfColdHoldThreshold(server);
-        verifyChidoriLiveTargetImpact(server);
-        verifyInfiniteVoidLiveTargetTick(server);
-        verifyMalevolentShrineLiveTargetSlash(server);
         int primaryCount = 0;
         int primaryAttemptCount = 0;
         int primarySuccessCount = 0;
@@ -266,15 +282,31 @@ public final class ServerAbilityGameplayProbe {
             subAbilityTierAttemptCount, universalTierCount);
     }
 
-    private static void verifyChidoriLiveTargetImpact(MinecraftServer server) {
+    private static LiveUniversalTargetFixture prepareLiveUniversalTargetFixture(
+            MinecraftServer server, String label, String abilityId, double x, double z) {
         ServerLevel world = server.overworld();
-        ServerPlayer player = fakePlayer(world, "chidori-live-target-impact");
-        player.setPos(640.5, 64.0, 640.5);
+        ServerPlayer player = fakePlayer(world, label);
+        player.setPos(x, 64.0, z);
+        world.setChunkForced(player.blockPosition().getX() >> 4,
+            player.blockPosition().getZ() >> 4, true);
+        world.getChunkAt(player.blockPosition());
         QuirkComponent component = QuirkComponent.get(player);
-        component.setUniversalAbilityLevel("chidori", 4);
+        component.setUniversalAbilityLevel(abilityId, 4);
         ManaComponent mana = prepareMana(player);
-        LivingEntity target = spawnCombatProbeTarget(world, player.position().add(0.5, 0.0, 0.0));
-        var ability = AbilityRegistry.get("chidori");
+        double targetOffset = abilityId.equals("chidori") ? 0.5 : 2.0;
+        LivingEntity target = spawnCombatProbeTarget(world,
+            player.position().add(targetOffset, 0.0, 0.0));
+        require(world.hasChunkAt(target.blockPosition()),
+            "Live universal-ability target fixture must remain in a loaded chunk: " + abilityId);
+        return new LiveUniversalTargetFixture(abilityId, player, component, mana, target);
+    }
+
+    private static void verifyChidoriLiveTargetImpact(LiveUniversalTargetFixture fixture) {
+        ServerPlayer player = fixture.player();
+        QuirkComponent component = fixture.component();
+        ManaComponent mana = fixture.mana();
+        LivingEntity target = fixture.target();
+        var ability = AbilityRegistry.get(fixture.abilityId());
         float manaBefore = mana.getCurrentMana();
         try {
             require(!ability.activate(player, component, 4, 14),
@@ -301,19 +333,17 @@ public final class ServerAbilityGameplayProbe {
                 "[CI gameplay] Charged level-4 Chidori damaged and debuffed a live target.");
         } finally {
             target.discard();
+            releaseFixtureChunk(player);
             player.discard();
         }
     }
 
-    private static void verifyInfiniteVoidLiveTargetTick(MinecraftServer server) {
-        ServerLevel world = server.overworld();
-        ServerPlayer player = fakePlayer(world, "infinite-void-live-target-tick");
-        player.setPos(704.5, 64.0, 704.5);
-        QuirkComponent component = QuirkComponent.get(player);
-        component.setUniversalAbilityLevel("infinite_void", 4);
-        ManaComponent mana = prepareMana(player);
-        LivingEntity target = spawnCombatProbeTarget(world, player.position().add(2.0, 0.0, 0.0));
-        var ability = AbilityRegistry.get("infinite_void");
+    private static void verifyInfiniteVoidLiveTargetTick(LiveUniversalTargetFixture fixture) {
+        ServerPlayer player = fixture.player();
+        QuirkComponent component = fixture.component();
+        ManaComponent mana = fixture.mana();
+        LivingEntity target = fixture.target();
+        var ability = AbilityRegistry.get(fixture.abilityId());
         float manaBefore = mana.getCurrentMana();
         try {
             require(ability.activate(player, component, 4, 40),
@@ -339,19 +369,17 @@ public final class ServerAbilityGameplayProbe {
             net.samplecraft.superwars.scoreboard.DomainBossBar.remove(player.getUUID());
             net.samplecraft.superwars.ability.universal.InfiniteVoidAbility.ACTIVE_DOMAINS.remove(player.getUUID());
             target.discard();
+            releaseFixtureChunk(player);
             player.discard();
         }
     }
 
-    private static void verifyMalevolentShrineLiveTargetSlash(MinecraftServer server) {
-        ServerLevel world = server.overworld();
-        ServerPlayer player = fakePlayer(world, "malevolent-shrine-live-target-slash");
-        player.setPos(768.5, 64.0, 768.5);
-        QuirkComponent component = QuirkComponent.get(player);
-        component.setUniversalAbilityLevel("malevolent_shrine", 4);
-        ManaComponent mana = prepareMana(player);
-        LivingEntity target = spawnCombatProbeTarget(world, player.position().add(2.0, 0.0, 0.0));
-        var ability = AbilityRegistry.get("malevolent_shrine");
+    private static void verifyMalevolentShrineLiveTargetSlash(LiveUniversalTargetFixture fixture) {
+        ServerPlayer player = fixture.player();
+        QuirkComponent component = fixture.component();
+        ManaComponent mana = fixture.mana();
+        LivingEntity target = fixture.target();
+        var ability = AbilityRegistry.get(fixture.abilityId());
         float manaBefore = mana.getCurrentMana();
         try {
             require(ability.activate(player, component, 4, 40),
@@ -378,8 +406,14 @@ public final class ServerAbilityGameplayProbe {
             net.samplecraft.superwars.ability.universal.MalevolentShrineAbility.ACTIVE_DOMAINS
                 .remove(player.getUUID());
             target.discard();
+            releaseFixtureChunk(player);
             player.discard();
         }
+    }
+
+    private static void releaseFixtureChunk(ServerPlayer player) {
+        ((ServerLevel) player.level()).setChunkForced(player.blockPosition().getX() >> 4,
+            player.blockPosition().getZ() >> 4, false);
     }
 
     private static void verifyHardeningAndDash(MinecraftServer server) {
