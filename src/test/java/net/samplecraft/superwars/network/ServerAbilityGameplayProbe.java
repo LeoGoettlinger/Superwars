@@ -86,11 +86,11 @@ public final class ServerAbilityGameplayProbe {
                     if (rasenganFixture.get() == null) rasenganFixture.set(prepareRasenganProbeFixture(server));
                     if (shadowCloneFixture.get() == null) shadowCloneFixture.set(prepareShadowCloneProbeFixture(server));
                     if (chidoriFixture.get() == null) chidoriFixture.set(prepareLiveUniversalTargetFixture(
-                        server, "chidori-live-target-impact", "chidori", 640.5, 640.5));
+                        server, "chidori-live-target-impact", "chidori", 8.5, 8.5));
                     if (infiniteVoidFixture.get() == null) infiniteVoidFixture.set(prepareLiveUniversalTargetFixture(
-                        server, "infinite-void-live-target-tick", "infinite_void", 704.5, 704.5));
+                        server, "infinite-void-live-target-tick", "infinite_void", 8.5, 8.5));
                     if (shrineFixture.get() == null) shrineFixture.set(prepareLiveUniversalTargetFixture(
-                        server, "malevolent-shrine-live-target-slash", "malevolent_shrine", 768.5, 768.5));
+                        server, "malevolent-shrine-live-target-slash", "malevolent_shrine", 8.5, 8.5));
                     return;
                 }
                 if (stage.compareAndSet(0, 1)) {
@@ -287,7 +287,13 @@ public final class ServerAbilityGameplayProbe {
             MinecraftServer server, String label, String abilityId, double x, double z) {
         ServerLevel world = server.overworld();
         ServerPlayer player = fakePlayer(world, label);
-        player.setPos(x, 64.0, z);
+        double y = switch (abilityId) {
+            case "chidori" -> 64.0;
+            case "infinite_void" -> 144.0;
+            case "malevolent_shrine" -> 224.0;
+            default -> throw new IllegalArgumentException("Unsupported live universal probe: " + abilityId);
+        };
+        player.setPos(x, y, z);
         world.setChunkForced(player.blockPosition().getX() >> 4,
             player.blockPosition().getZ() >> 4, true);
         world.getChunkAt(player.blockPosition());
@@ -342,7 +348,6 @@ public final class ServerAbilityGameplayProbe {
                 "[CI gameplay] Charged level-4 Chidori damaged and debuffed a live target.");
         } finally {
             target.discard();
-            releaseFixtureChunk(player);
             player.discard();
         }
     }
@@ -378,7 +383,6 @@ public final class ServerAbilityGameplayProbe {
             net.samplecraft.superwars.scoreboard.DomainBossBar.remove(player.getUUID());
             net.samplecraft.superwars.ability.universal.InfiniteVoidAbility.ACTIVE_DOMAINS.remove(player.getUUID());
             target.discard();
-            releaseFixtureChunk(player);
             player.discard();
         }
     }
@@ -415,14 +419,8 @@ public final class ServerAbilityGameplayProbe {
             net.samplecraft.superwars.ability.universal.MalevolentShrineAbility.ACTIVE_DOMAINS
                 .remove(player.getUUID());
             target.discard();
-            releaseFixtureChunk(player);
             player.discard();
         }
-    }
-
-    private static void releaseFixtureChunk(ServerPlayer player) {
-        ((ServerLevel) player.level()).setChunkForced(player.blockPosition().getX() >> 4,
-            player.blockPosition().getZ() >> 4, false);
     }
 
     private static void verifyHardeningAndDash(MinecraftServer server) {
