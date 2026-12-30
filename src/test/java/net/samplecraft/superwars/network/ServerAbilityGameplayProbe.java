@@ -22,6 +22,7 @@ import net.samplecraft.superwars.SuperwarsMain;
 import net.samplecraft.superwars.ability.universal.UniversalAbility;
 import net.samplecraft.superwars.component.ManaComponent;
 import net.samplecraft.superwars.component.QuirkComponent;
+import net.samplecraft.superwars.entity.ShadowCloneEntity;
 import net.samplecraft.superwars.quirk.base.Quirk;
 import net.samplecraft.superwars.quirk.base.SubAbility;
 import net.samplecraft.superwars.registry.AbilityRegistry;
@@ -44,6 +45,8 @@ public final class ServerAbilityGameplayProbe {
                                     ManaComponent mana, SubAbility supernova, LivingEntity target) {}
     private record RasenganProbeFixture(ServerPlayer player, QuirkComponent component,
                                         ManaComponent mana, LivingEntity target) {}
+    private record ShadowCloneProbeFixture(ServerPlayer player, QuirkComponent component,
+                                           ManaComponent mana) {}
 
     private ServerAbilityGameplayProbe() {}
 
@@ -57,23 +60,32 @@ public final class ServerAbilityGameplayProbe {
                 new java.util.concurrent.atomic.AtomicReference<>();
             java.util.concurrent.atomic.AtomicReference<RasenganProbeFixture> rasenganFixture =
                 new java.util.concurrent.atomic.AtomicReference<>();
-            java.util.concurrent.atomic.AtomicBoolean ran = new java.util.concurrent.atomic.AtomicBoolean();
+            java.util.concurrent.atomic.AtomicReference<ShadowCloneProbeFixture> shadowCloneFixture =
+                new java.util.concurrent.atomic.AtomicReference<>();
+            java.util.concurrent.atomic.AtomicInteger stage = new java.util.concurrent.atomic.AtomicInteger();
             ServerTickEvents.END_SERVER_TICK.register(tickServer -> {
-                if (tickServer != server || ran.get()) return;
+                if (tickServer != server || stage.get() >= 2) return;
                 if (homingFixture.get() == null || bigFistFixture.get() == null
-                        || acidFixture.get() == null || rasenganFixture.get() == null) {
+                        || acidFixture.get() == null || rasenganFixture.get() == null
+                        || shadowCloneFixture.get() == null) {
                     // Spawn all cases on one completed tick, then test after entity sections have indexed them.
                     if (homingFixture.get() == null) homingFixture.set(prepareHomingProbeFixture(server));
                     if (bigFistFixture.get() == null) bigFistFixture.set(prepareBigFistProbeFixture(server));
                     if (acidFixture.get() == null) acidFixture.set(prepareAcidProbeFixture(server));
                     if (rasenganFixture.get() == null) rasenganFixture.set(prepareRasenganProbeFixture(server));
+                    if (shadowCloneFixture.get() == null) shadowCloneFixture.set(prepareShadowCloneProbeFixture(server));
                     return;
                 }
-                if (ran.compareAndSet(false, true)) {
+                if (stage.compareAndSet(0, 1)) {
                     verifyHomingPrimaryDamagesNearbyTarget(tickServer, homingFixture.get());
                     verifyBigFistDoubleChopDamagesNearbyTarget(tickServer, bigFistFixture.get());
                     verifyAcidSupernovaDamagesAndPoisonsNearbyTarget(acidFixture.get());
                     verifyChargedRasenganDamagesAndRootsTarget(rasenganFixture.get());
+                    activateShadowCloneFromNetwork(shadowCloneFixture.get());
+                    return;
+                }
+                if (stage.compareAndSet(1, 2)) {
+                    verifyShadowCloneEntitiesAfterWorldTick(shadowCloneFixture.get());
                     runAllGameplayProbes(tickServer);
                     homingFixture.get().target().discard();
                     homingFixture.get().player().discard();
@@ -83,6 +95,11 @@ public final class ServerAbilityGameplayProbe {
                     acidFixture.get().player().discard();
                     rasenganFixture.get().target().discard();
                     rasenganFixture.get().player().discard();
+                    ServerLevel world = tickServer.overworld();
+                    world.getEntitiesOfClass(ShadowCloneEntity.class,
+                        shadowCloneFixture.get().player().getBoundingBox().inflate(16), clone -> true)
+                        .forEach(Entity::discard);
+                    shadowCloneFixture.get().player().discard();
                 }
             });
         });
@@ -396,6 +413,17 @@ public final class ServerAbilityGameplayProbe {
         return new RasenganProbeFixture(player, component, mana, target);
     }
 
+    private static ShadowCloneProbeFixture prepareShadowCloneProbeFixture(MinecraftServer server) {
+        ServerLevel world = server.overworld();
+        ServerPlayer player = fakePlayer(world, "shadow-clone-network-spawn-regression");
+        player.setPos(400.5, 64.0, 400.5);
+        QuirkComponent component = QuirkComponent.get(player);
+        component.setUniversalAbilityLevel("shadow_clone", 4);
+        ManaComponent mana = prepareMana(player);
+        world.getChunkAt(net.minecraft.core.BlockPos.containing(player.position()));
+        return new ShadowCloneProbeFixture(player, component, mana);
+    }
+
     private static void verifyHomingPrimaryDamagesNearbyTarget(
             MinecraftServer server, HomingProbeFixture fixture) {
         ServerLevel world = server.overworld();
@@ -484,6 +512,43 @@ public final class ServerAbilityGameplayProbe {
             "A target-damaging Rasengan must consume Mana and start its cooldown");
         SuperwarsMain.LOGGER.info(
             "[CI gameplay] Charged Rasengan damaged and rooted a live target through the network activation handler.");
+    }
+
+    private static void activateShadowCloneFromNetwork(ShadowCloneProbeFixture fixture) {
+        ServerPlayer player = fixture.player();
+        ServerLevel world = (ServerLevel) player.level();
+        int nearbyClones = world.getEntitiesOfClass(ShadowCloneEntity.class,
+            player.getBoundingBox().inflate(16), clone -> true).size();
+        require(nearbyClones == 0, "Shadow Clone spawn probe must begin without nearby clones");
+        float manaBefore = fixture.mana().getCurrentMana();
+
+        AbilityActivationHandler.handleInput(player, "ua2", true, 2_600);
+        AbilityActivationHandler.handleInput(player, "ua2", false, 2_600);
+        require(fixture.mana().getCurrentMana() < manaBefore
+                && fixture.component().getCooldownTicks("ua_shadow_clone") > 0,
+            "A successful Shadow Clone activation must spend Mana and start its cooldown");
+    }
+
+    private static void verifyShadowCloneEntitiesAfterWorldTick(ShadowCloneProbeFixture fixture) {
+        ServerPlayer player = fixture.player();
+        ServerLevel world = (ServerLevel) player.level();
+        var bounds = player.getBoundingBox().inflate(16);
+        var clones = world.getEntitiesOfClass(ShadowCloneEntity.class, bounds, clone -> true);
+        int expectedCount = Math.min(4, net.samplecraft.superwars.config.SuperwarsConfig.get().maxClonesPerPlayer);
+        require(clones.size() == expectedCount,
+            "Network-dispatched level-4 Shadow Clone must spawn the configured number of clones after a world tick: expected "
+                + expectedCount + ", found " + clones.size());
+        for (ShadowCloneEntity clone : clones) {
+            var maxHealth = clone.getAttribute(Attributes.MAX_HEALTH);
+            var attackDamage = clone.getAttribute(Attributes.ATTACK_DAMAGE);
+            require(maxHealth != null && maxHealth.getValue() == 14.0,
+                "Level-4 Shadow Clones must receive their configured maximum health");
+            require(attackDamage != null && attackDamage.getValue() == 7.0,
+                "Level-4 Shadow Clones must receive their configured attack damage");
+        }
+        SuperwarsMain.LOGGER.info(
+            "[CI gameplay] Network-dispatched Shadow Clone spawned {} level-4 entities with configured attributes.",
+            expectedCount);
     }
 
     private static LivingEntity spawnCombatProbeTarget(ServerLevel world, ServerPlayer player) {
