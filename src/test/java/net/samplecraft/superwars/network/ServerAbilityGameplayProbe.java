@@ -553,9 +553,23 @@ public final class ServerAbilityGameplayProbe {
                 "Level-4 Shadow Clones must receive their configured maximum health");
             require(attackDamage != null && attackDamage.getValue() == 7.0,
                 "Level-4 Shadow Clones must receive their configured attack damage");
+            require(clone.getHealth() == 14.0f,
+                "Level-4 Shadow Clones must start at their configured current health");
         }
+
+        ShadowCloneEntity explosiveClone = clones.get(0);
+        LivingEntity blastTarget = spawnCombatProbeTarget(world,
+            explosiveClone.position().add(1.0, 0.0, 0.0));
+        float targetHealthBeforeBlast = blastTarget.getHealth();
+        require(explosiveClone.hurt(world.damageSources().generic(), 1_000.0f),
+            "A level-4 Shadow Clone must accept lethal damage so its death effect can run");
+        require(blastTarget.getHealth() < targetHealthBeforeBlast,
+            "A level-4 Shadow Clone's death must damage a nearby live target");
+        blastTarget.discard();
+        explosiveClone.discard();
+
         SuperwarsMain.LOGGER.info(
-            "[CI gameplay] Network-dispatched Shadow Clone spawned {} level-4 entities with configured attributes.",
+            "[CI gameplay] Network-dispatched Shadow Clone spawned {} level-4 entities, received full health, and triggered its death blast.",
             expectedCount);
     }
 

@@ -41,8 +41,8 @@ public class ShadowCloneEntity extends net.minecraft.world.entity.Mob {
         this.lifetimeTicks = lifetime;
         this.cloneDamage = damage;
         this.explosiveOnDeath = explosiveOnDeath;
-        this.setHealth(hp);
         this.getAttribute(Attributes.MAX_HEALTH).setBaseValue(hp);
+        this.setHealth(hp);
         this.getAttribute(Attributes.ATTACK_DAMAGE).setBaseValue(damage * 2); // hearts → damage units
     }
 
