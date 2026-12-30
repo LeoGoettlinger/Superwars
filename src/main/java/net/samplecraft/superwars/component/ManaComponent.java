@@ -35,23 +35,41 @@ public class ManaComponent {
     static ManaComponent fromCodec(float cur, float max, float regen,
                                             float eff, int pool, int regenLv, int effLv) {
         ManaComponent c = new ManaComponent(null);
-        float defaultMax = Float.isFinite(c.maxMana) && c.maxMana >= 10f && c.maxMana <= 10_000f
-            ? c.maxMana : 100f;
-        c.maxMana = Float.isFinite(max) && max >= 10f && max <= 10_000f
-            ? max : defaultMax;
-        c.currentMana = Float.isFinite(cur)
-            ? Math.max(0f, Math.min(cur, c.maxMana)) : 0f;
-        float defaultRegen = Float.isFinite(c.regenPerSecond)
-                && c.regenPerSecond >= 0f && c.regenPerSecond <= 100f
-            ? c.regenPerSecond : 2f;
-        c.regenPerSecond = Float.isFinite(regen) && regen >= 0f && regen <= 100f
-            ? regen : defaultRegen;
-        c.efficiencyModifier = Float.isFinite(eff)
-            ? Math.max(0f, Math.min(eff, 0.99f)) : 0f;
-        c.poolLevel = Math.max(0, Math.min(pool, 5));
-        c.regenLevel = Math.max(0, Math.min(regenLv, 3));
-        c.efficiencyLevel = Math.max(0, Math.min(effLv, 3));
+        PersistedValues values = normalizeCodecValues(cur, max, regen, eff,
+            pool, regenLv, effLv, c.maxMana, c.regenPerSecond);
+        c.currentMana = values.currentMana();
+        c.maxMana = values.maxMana();
+        c.regenPerSecond = values.regenPerSecond();
+        c.efficiencyModifier = values.efficiencyModifier();
+        c.poolLevel = values.poolLevel();
+        c.regenLevel = values.regenLevel();
+        c.efficiencyLevel = values.efficiencyLevel();
         return c;
+    }
+
+    record PersistedValues(float currentMana, float maxMana, float regenPerSecond,
+                           float efficiencyModifier, int poolLevel, int regenLevel,
+                           int efficiencyLevel) {}
+
+    static PersistedValues normalizeCodecValues(float cur, float max, float regen,
+            float eff, int pool, int regenLv, int effLv, float configuredMax, float configuredRegen) {
+        float defaultMax = Float.isFinite(configuredMax)
+                && configuredMax >= 10f && configuredMax <= 10_000f
+            ? configuredMax : 100f;
+        float safeMax = Float.isFinite(max) && max >= 10f && max <= 10_000f
+            ? max : defaultMax;
+        float safeCurrent = Float.isFinite(cur)
+            ? Math.max(0f, Math.min(cur, safeMax)) : 0f;
+        float defaultRegen = Float.isFinite(configuredRegen)
+                && configuredRegen >= 0f && configuredRegen <= 100f
+            ? configuredRegen : 2f;
+        float safeRegen = Float.isFinite(regen) && regen >= 0f && regen <= 100f
+            ? regen : defaultRegen;
+        float safeEfficiency = Float.isFinite(eff)
+            ? Math.max(0f, Math.min(eff, 0.99f)) : 0f;
+        return new PersistedValues(safeCurrent, safeMax, safeRegen, safeEfficiency,
+            Math.max(0, Math.min(pool, 5)), Math.max(0, Math.min(regenLv, 3)),
+            Math.max(0, Math.min(effLv, 3)));
     }
 
     // ── State ─────────────────────────────────────────────────────────────

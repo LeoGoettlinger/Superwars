@@ -62,30 +62,29 @@ public final class ComponentPersistenceSelfTest {
     }
 
     private static void verifiesMalformedManaSnapshotsAreSafe() {
-        ManaComponent restored = ManaComponent.fromCodec(
-            500f, 100f, 200f, 2f, 99, -1, 99);
-        require(Float.isFinite(restored.getCurrentMana()) && restored.getCurrentMana() == 100f
-                && restored.getMaxMana() == 100f,
+        ManaComponent.PersistedValues restored = ManaComponent.normalizeCodecValues(
+            500f, 100f, 200f, 2f, 99, -1, 99, 100f, 2f);
+        require(Float.isFinite(restored.currentMana()) && restored.currentMana() == 100f
+                && restored.maxMana() == 100f,
             "Persisted Mana above its maximum must be clamped to the valid pool");
-        require(Float.isFinite(restored.getRegenPerSecond())
-                && restored.getRegenPerSecond() >= 0f && restored.getRegenPerSecond() <= 100f
-                && restored.getEfficiencyModifier() == 0.99f,
+        require(Float.isFinite(restored.regenPerSecond())
+                && restored.regenPerSecond() >= 0f && restored.regenPerSecond() <= 100f
+                && restored.efficiencyModifier() == 0.99f,
             "Out-of-range regen must recover and over-100% efficiency must not create negative costs");
-        require(restored.getPoolLevel() == 5 && restored.getRegenLevel() == 0
-                && restored.getEfficiencyLevel() == 3,
+        require(restored.poolLevel() == 5 && restored.regenLevel() == 0
+                && restored.efficiencyLevel() == 3,
             "Persisted Mana upgrade levels must clamp to their supported ranges");
-        require(restored.getEfficiencyModifier() < 1f,
+        require(restored.efficiencyModifier() < 1f,
             "Persisted efficiency must stay below 100% so consuming Mana always has a nonnegative cost");
 
-        ManaComponent fallback = ManaComponent.fromCodec(
-            Float.NaN, -1f, -10f, Float.NaN, Integer.MIN_VALUE, Integer.MAX_VALUE, -1);
-        require(Float.isFinite(fallback.getCurrentMana()) && fallback.getCurrentMana() == 0f
-                && Float.isFinite(fallback.getMaxMana()) && fallback.getMaxMana() >= 10f
-                && fallback.getMaxMana() <= 10_000f
-                && Float.isFinite(fallback.getRegenPerSecond())
-                && fallback.getRegenPerSecond() >= 0f && fallback.getRegenPerSecond() <= 100f
-                && Float.isFinite(fallback.getEfficiencyModifier())
-                && fallback.getEfficiencyModifier() == 0f,
+        ManaComponent.PersistedValues fallback = ManaComponent.normalizeCodecValues(
+            Float.NaN, -1f, -10f, Float.NaN, Integer.MIN_VALUE, Integer.MAX_VALUE, -1,
+            Float.NaN, Float.POSITIVE_INFINITY);
+        require(Float.isFinite(fallback.currentMana()) && fallback.currentMana() == 0f
+                && Float.isFinite(fallback.maxMana()) && fallback.maxMana() == 100f
+                && Float.isFinite(fallback.regenPerSecond()) && fallback.regenPerSecond() == 2f
+                && Float.isFinite(fallback.efficiencyModifier())
+                && fallback.efficiencyModifier() == 0f,
             "Non-finite and negative persisted Mana values must recover to safe finite defaults");
     }
 
