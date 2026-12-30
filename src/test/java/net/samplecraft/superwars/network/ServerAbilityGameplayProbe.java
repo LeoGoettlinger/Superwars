@@ -111,6 +111,9 @@ public final class ServerAbilityGameplayProbe {
         verifyHardeningAndDash(server);
         verifyChargedHomingSubAbility(server);
         verifyHalfColdHoldThreshold(server);
+        verifyChidoriLiveTargetImpact(server);
+        verifyInfiniteVoidLiveTargetTick(server);
+        verifyMalevolentShrineLiveTargetSlash(server);
         int primaryCount = 0;
         int primaryAttemptCount = 0;
         int primarySuccessCount = 0;
@@ -261,6 +264,118 @@ public final class ServerAbilityGameplayProbe {
             "[CI gameplay] All {} Quirk primaries were exercised at levels 1 and 10 ({} of {} activated), all {} of {} registered sub-ability tiers activated, and all {} Universal-Ability tiers activated and ticked without runtime exceptions.",
             primaryCount, primarySuccessCount, primaryAttemptCount, subAbilityTierSuccessCount,
             subAbilityTierAttemptCount, universalTierCount);
+    }
+
+    private static void verifyChidoriLiveTargetImpact(MinecraftServer server) {
+        ServerLevel world = server.overworld();
+        ServerPlayer player = fakePlayer(world, "chidori-live-target-impact");
+        player.setPos(640.5, 64.0, 640.5);
+        QuirkComponent component = QuirkComponent.get(player);
+        component.setUniversalAbilityLevel("chidori", 4);
+        ManaComponent mana = prepareMana(player);
+        LivingEntity target = spawnCombatProbeTarget(world, player.position().add(0.5, 0.0, 0.0));
+        var ability = AbilityRegistry.get("chidori");
+        float manaBefore = mana.getCurrentMana();
+        try {
+            require(!ability.activate(player, component, 4, 14),
+                "Chidori must reject a hold one tick below its charge threshold");
+            require(mana.getCurrentMana() == manaBefore
+                    && component.getCooldownTicks("ua_chidori") == 0,
+                "An undercharged Chidori must not consume Mana or start cooldown");
+            require(ability.activate(player, component, 4, 15),
+                "Chidori must activate at its 15-tick minimum charge");
+            float targetHealthBefore = target.getHealth();
+            ability.tickActive(player, component, 4);
+            require(target.getHealth() < targetHealthBefore
+                    && target.hasEffect(MobEffects.SLOWNESS)
+                    && target.hasEffect(MobEffects.WEAKNESS),
+                "Level-4 Chidori's active dash must damage and debuff a nearby live target");
+            require(mana.getCurrentMana() < manaBefore
+                    && component.getCooldownTicks("ua_chidori") > 0,
+                "A successful Chidori impact must consume Mana and start cooldown");
+            SuperwarsMain.LOGGER.info(
+                "[CI gameplay] Charged level-4 Chidori damaged and debuffed a live target.");
+        } finally {
+            target.discard();
+            player.discard();
+        }
+    }
+
+    private static void verifyInfiniteVoidLiveTargetTick(MinecraftServer server) {
+        ServerLevel world = server.overworld();
+        ServerPlayer player = fakePlayer(world, "infinite-void-live-target-tick");
+        player.setPos(704.5, 64.0, 704.5);
+        QuirkComponent component = QuirkComponent.get(player);
+        component.setUniversalAbilityLevel("infinite_void", 4);
+        ManaComponent mana = prepareMana(player);
+        LivingEntity target = spawnCombatProbeTarget(world, player.position().add(2.0, 0.0, 0.0));
+        var ability = AbilityRegistry.get("infinite_void");
+        float manaBefore = mana.getCurrentMana();
+        try {
+            require(ability.activate(player, component, 4, 40),
+                "Infinite Void must activate at its 40-tick charge threshold");
+            float targetHealthBefore = target.getHealth();
+            ability.tickActive(player, component, 4);
+            require(target.getHealth() < targetHealthBefore
+                    && target.hasEffect(MobEffects.SLOWNESS),
+                "Infinite Void's first scheduled domain pulse must damage and root a live target");
+            require(mana.getCurrentMana() < manaBefore
+                    && component.getCooldownTicks("ua_infinite_void") > 0
+                    && net.samplecraft.superwars.ability.universal.InfiniteVoidAbility.ACTIVE_DOMAINS
+                        .contains(player.getUUID()),
+                "Infinite Void activation must consume Mana, start cooldown, and track the active domain");
+            component.setActiveData("iv_ticks", 0);
+            ability.tickActive(player, component, 4);
+            require(!net.samplecraft.superwars.ability.universal.InfiniteVoidAbility.ACTIVE_DOMAINS
+                    .contains(player.getUUID()),
+                "An expired Infinite Void must be removed from active-domain tracking");
+            SuperwarsMain.LOGGER.info(
+                "[CI gameplay] Infinite Void's domain pulse damaged and rooted a live target.");
+        } finally {
+            net.samplecraft.superwars.scoreboard.DomainBossBar.remove(player.getUUID());
+            net.samplecraft.superwars.ability.universal.InfiniteVoidAbility.ACTIVE_DOMAINS.remove(player.getUUID());
+            target.discard();
+            player.discard();
+        }
+    }
+
+    private static void verifyMalevolentShrineLiveTargetSlash(MinecraftServer server) {
+        ServerLevel world = server.overworld();
+        ServerPlayer player = fakePlayer(world, "malevolent-shrine-live-target-slash");
+        player.setPos(768.5, 64.0, 768.5);
+        QuirkComponent component = QuirkComponent.get(player);
+        component.setUniversalAbilityLevel("malevolent_shrine", 4);
+        ManaComponent mana = prepareMana(player);
+        LivingEntity target = spawnCombatProbeTarget(world, player.position().add(2.0, 0.0, 0.0));
+        var ability = AbilityRegistry.get("malevolent_shrine");
+        float manaBefore = mana.getCurrentMana();
+        try {
+            require(ability.activate(player, component, 4, 40),
+                "Malevolent Shrine must activate at its 40-tick charge threshold");
+            float targetHealthBefore = target.getHealth();
+            ability.tickActive(player, component, 4);
+            require(target.getHealth() < targetHealthBefore,
+                "Malevolent Shrine's first scheduled slash must damage a live target");
+            require(mana.getCurrentMana() < manaBefore
+                    && component.getCooldownTicks("ua_malevolent_shrine") > 0,
+                "Malevolent Shrine activation must consume Mana and start cooldown");
+            require(net.samplecraft.superwars.ability.universal.MalevolentShrineAbility.ACTIVE_DOMAINS
+                    .contains(player.getUUID()),
+                "Malevolent Shrine must register its active domain for cleanup tracking");
+            component.setActiveData("ms_ticks", 0);
+            ability.tickActive(player, component, 4);
+            require(!net.samplecraft.superwars.ability.universal.MalevolentShrineAbility.ACTIVE_DOMAINS
+                    .contains(player.getUUID()),
+                "An expired Malevolent Shrine must be removed from active-domain tracking");
+            SuperwarsMain.LOGGER.info(
+                "[CI gameplay] Malevolent Shrine's first domain slash damaged a live target.");
+        } finally {
+            net.samplecraft.superwars.scoreboard.DomainBossBar.remove(player.getUUID());
+            net.samplecraft.superwars.ability.universal.MalevolentShrineAbility.ACTIVE_DOMAINS
+                .remove(player.getUUID());
+            target.discard();
+            player.discard();
+        }
     }
 
     private static void verifyHardeningAndDash(MinecraftServer server) {

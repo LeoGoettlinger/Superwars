@@ -59,6 +59,7 @@ public class MalevolentShrineAbility extends UniversalAbility {
             .filter(p -> p.distanceToSqr(player) <= 2500)
             .forEach(p -> p.sendSystemMessage(Component.literal("§4" + player.getName().getString() + " §fis opening a Domain: §4Malevolent Shrine§f!")));
 
+        ACTIVE_DOMAINS.add(player.getUUID());
         component.setActiveData("ms_ticks", DURATION[upgradeLevel]);
         component.setActiveData("ms_radius", RADIUS[upgradeLevel]);
         component.setActiveData("ms_slash_dmg", SLASH_DAMAGE[upgradeLevel]);
@@ -82,7 +83,10 @@ public class MalevolentShrineAbility extends UniversalAbility {
     @Override
     public void tickActive(ServerPlayer player, QuirkComponent component, int upgradeLevel) {
         Object ticksObj = component.getActiveData("ms_ticks");
-        if (!(ticksObj instanceof Integer ticks) || ticks <= 0) return;
+        if (!(ticksObj instanceof Integer ticks) || ticks <= 0) {
+            ACTIVE_DOMAINS.remove(player.getUUID());
+            return;
+        }
         component.setActiveData("ms_ticks", ticks - 1);
 
         ServerLevel world = (net.minecraft.server.level.ServerLevel) player.level();
