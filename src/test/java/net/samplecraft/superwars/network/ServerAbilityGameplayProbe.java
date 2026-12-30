@@ -37,36 +37,34 @@ import java.util.UUID;
 public final class ServerAbilityGameplayProbe {
     private record HomingProbeFixture(ServerPlayer player, QuirkComponent component,
                                       ManaComponent mana, Quirk homing, LivingEntity target) {}
+    private record BigFistProbeFixture(ServerPlayer player, QuirkComponent component,
+                                       ManaComponent mana, SubAbility doubleChop, LivingEntity target) {}
 
     private ServerAbilityGameplayProbe() {}
 
     public static void register() {
         ServerLifecycleEvents.SERVER_STARTED.register(server -> {
-            java.util.concurrent.atomic.AtomicReference<HomingProbeFixture> fixture =
+            java.util.concurrent.atomic.AtomicReference<HomingProbeFixture> homingFixture =
                 new java.util.concurrent.atomic.AtomicReference<>();
-            java.util.concurrent.atomic.AtomicInteger stage = new java.util.concurrent.atomic.AtomicInteger();
-            java.util.concurrent.atomic.AtomicInteger ticksAfterHoming = new java.util.concurrent.atomic.AtomicInteger();
+            java.util.concurrent.atomic.AtomicReference<BigFistProbeFixture> bigFistFixture =
+                new java.util.concurrent.atomic.AtomicReference<>();
+            java.util.concurrent.atomic.AtomicBoolean ran = new java.util.concurrent.atomic.AtomicBoolean();
             ServerTickEvents.END_SERVER_TICK.register(tickServer -> {
-                if (tickServer != server) return;
-                if (stage.get() == 0) {
-                    // Spawn on one completed tick, then test after entity sections have indexed it.
-                    fixture.set(prepareHomingProbeFixture(server));
-                    stage.set(1);
+                if (tickServer != server || ran.get()) return;
+                if (homingFixture.get() == null || bigFistFixture.get() == null) {
+                    // Spawn both cases on one completed tick, then test after entity sections have indexed them.
+                    if (homingFixture.get() == null) homingFixture.set(prepareHomingProbeFixture(server));
+                    if (bigFistFixture.get() == null) bigFistFixture.set(prepareBigFistProbeFixture(server));
                     return;
                 }
-                if (stage.get() == 1) {
-                    verifyHomingPrimaryDamagesNearbyTarget(tickServer, fixture.get());
+                if (ran.compareAndSet(false, true)) {
+                    verifyHomingPrimaryDamagesNearbyTarget(tickServer, homingFixture.get());
+                    verifyBigFistDoubleChopDamagesNearbyTarget(tickServer, bigFistFixture.get());
                     runAllGameplayProbes(tickServer);
-                    stage.set(2);
-                    return;
-                }
-                // Allow Minecraft's normal hurt-resistance window to expire before checking a
-                // second independent damage path against the same live target.
-                if (stage.get() == 2 && ticksAfterHoming.incrementAndGet() >= 12) {
-                    verifyBigFistDoubleChopDamagesNearbyTarget(tickServer, fixture.get());
-                    fixture.get().target().discard();
-                    fixture.get().player().discard();
-                    stage.set(3);
+                    homingFixture.get().target().discard();
+                    homingFixture.get().player().discard();
+                    bigFistFixture.get().target().discard();
+                    bigFistFixture.get().player().discard();
                 }
             });
         });
@@ -330,6 +328,26 @@ public final class ServerAbilityGameplayProbe {
         return new HomingProbeFixture(player, component, mana, homing, target);
     }
 
+    private static BigFistProbeFixture prepareBigFistProbeFixture(MinecraftServer server) {
+        ServerLevel world = server.overworld();
+        ServerPlayer player = fakePlayer(world, "big-fist-double-chop-target-damage");
+        // Isolate from the Homing fixture so both abilities can damage once without sharing
+        // Minecraft's per-entity hurt-resistance window.
+        player.setPos(100.5, 64.0, 100.5);
+        Quirk bigFist = QuirkRegistry.get("big_fist");
+        require(bigFist != null, "Big Fist must be registered before AoE damage probing");
+        QuirkComponent component = QuirkComponent.get(player);
+        component.setQuirk(bigFist.getId());
+        component.setQuirkLevel(10);
+        SubAbility doubleChop = bigFist.getSubAbilities().stream()
+            .filter(ability -> ability.getId().equals("double_chop"))
+            .findFirst().orElseThrow(() -> new AssertionError("Big Fist Double Chop was not registered"));
+        component.setSubAbilityLevel(doubleChop.getId(), 1);
+        ManaComponent mana = prepareMana(player);
+        LivingEntity target = spawnCombatProbeTarget(world, player);
+        return new BigFistProbeFixture(player, component, mana, doubleChop, target);
+    }
+
     private static void verifyHomingPrimaryDamagesNearbyTarget(
             MinecraftServer server, HomingProbeFixture fixture) {
         ServerLevel world = server.overworld();
@@ -354,33 +372,23 @@ public final class ServerAbilityGameplayProbe {
     }
 
     private static void verifyBigFistDoubleChopDamagesNearbyTarget(
-            MinecraftServer server, HomingProbeFixture fixture) {
+            MinecraftServer server, BigFistProbeFixture fixture) {
         ServerLevel world = server.overworld();
         ServerPlayer player = fixture.player();
         LivingEntity target = fixture.target();
-        Quirk bigFist = QuirkRegistry.get("big_fist");
-        require(bigFist != null, "Big Fist must be registered before AoE damage probing");
-        SubAbility doubleChop = bigFist.getSubAbilities().stream()
-            .filter(ability -> ability.getId().equals("double_chop"))
-            .findFirst().orElseThrow(() -> new AssertionError("Big Fist Double Chop was not registered"));
-
-        fixture.component().setQuirk(bigFist.getId());
-        fixture.component().setQuirkLevel(10);
-        fixture.component().setSubAbilityLevel(doubleChop.getId(), 1);
-        fixture.mana().restoreFull();
         var candidates = CombatUtil.getEntitiesInRadius(world, player.position(), 4, player);
         require(candidates.contains(target),
-            "Big Fist Double Chop's live radius query must include the target after the hit cooldown expires");
+            "Big Fist Double Chop's live radius query must include its isolated target");
 
         float healthBefore = target.getHealth();
         float manaBefore = fixture.mana().getCurrentMana();
-        String key = "sub" + doubleChop.getSlotIndex();
+        String key = "sub" + fixture.doubleChop().getSlotIndex();
         AbilityActivationHandler.handleInput(player, key, true, 1_200);
         AbilityActivationHandler.handleInput(player, key, false, 1_201);
         require(target.getHealth() < healthBefore,
             "Network-dispatched Big Fist Double Chop must damage a nearby live target");
         require(fixture.mana().getCurrentMana() < manaBefore
-                && fixture.component().getCooldownTicks("sub_" + doubleChop.getId()) > 0,
+                && fixture.component().getCooldownTicks("sub_" + fixture.doubleChop().getId()) > 0,
             "A target-damaging Double Chop must spend Mana and start its configured sub-ability cooldown");
         SuperwarsMain.LOGGER.info(
             "[CI gameplay] Big Fist Double Chop damaged a nearby live target through the network activation handler.");
