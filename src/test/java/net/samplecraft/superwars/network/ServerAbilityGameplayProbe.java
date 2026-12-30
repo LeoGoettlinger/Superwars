@@ -557,6 +557,25 @@ public final class ServerAbilityGameplayProbe {
                 "Level-4 Shadow Clones must start at their configured current health");
         }
 
+        net.samplecraft.superwars.config.SuperwarsConfig config =
+            net.samplecraft.superwars.config.SuperwarsConfig.get();
+        int originalServerCloneCap = config.maxClonesServerTotal;
+        float manaBeforeCappedAttempt = fixture.mana().getCurrentMana();
+        try {
+            config.maxClonesServerTotal = clones.size();
+            fixture.component().setCooldown("ua_shadow_clone", 0);
+            boolean cappedActivation = AbilityRegistry.get("shadow_clone")
+                .activate(player, fixture.component(), 4, 0);
+            require(!cappedActivation,
+                "Shadow Clone must reject activation when the configured server-wide clone cap is reached");
+            require(fixture.mana().getCurrentMana() == manaBeforeCappedAttempt,
+                "A rejected Shadow Clone activation must not consume Mana");
+            require(fixture.component().getCooldownTicks("ua_shadow_clone") == 0,
+                "A rejected Shadow Clone activation must not start a cooldown");
+        } finally {
+            config.maxClonesServerTotal = originalServerCloneCap;
+        }
+
         ShadowCloneEntity explosiveClone = clones.get(0);
         LivingEntity blastTarget = spawnCombatProbeTarget(world,
             explosiveClone.position().add(1.0, 0.0, 0.0));

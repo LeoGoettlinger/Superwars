@@ -38,7 +38,7 @@ public class ShadowCloneAbility extends UniversalAbility {
         if (component.isOnCooldown("ua_" + ID)) return false;
 
         ManaComponent mana = ManaComponent.get(player);
-        if (mana == null || !mana.consume(MANA[upgradeLevel])) {
+        if (mana == null) {
             player.sendSystemMessage(net.minecraft.network.chat.Component.literal("§bNot enough Mana!"));
             return false;
         }
@@ -52,6 +52,10 @@ public class ShadowCloneAbility extends UniversalAbility {
             player.getBoundingBox().inflate(200), e -> true).size();
         if (currentClones >= cfg.maxClonesServerTotal) {
             player.sendSystemMessage(net.minecraft.network.chat.Component.literal("§cMax server clones reached!"));
+            return false;
+        }
+        if (!mana.consume(MANA[upgradeLevel])) {
+            player.sendSystemMessage(net.minecraft.network.chat.Component.literal("§bNot enough Mana!"));
             return false;
         }
 
