@@ -42,8 +42,8 @@ public class QuirkComponent {
                                              Map<String,Integer> sub, Map<String,Integer> uni) {
         QuirkComponent c = new QuirkComponent();
         c.quirkId = quirkId.isEmpty() ? null : quirkId;
-        c.quirkLevel = level;
-        c.magicPoints = mp;
+        c.setQuirkLevel(level);
+        c.setMagicPoints(mp);
         c.subAbilityLevels.putAll(sub);
         c.universalAbilityLevels.putAll(uni);
         return c;

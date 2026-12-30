@@ -133,6 +133,14 @@ tasks.register('verifyVanillaPermissionRules', JavaExec) {
     mainClass = 'net.samplecraft.superwars.permission.provider.VanillaPermissionRulesSelfTest'
 }
 
+tasks.register('verifyComponentPersistence', JavaExec) {
+    group = 'verification'
+    description = 'Checks component persistence round trips, transient-state reset, and malformed bounds.'
+    dependsOn tasks.named('testClasses')
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'net.samplecraft.superwars.component.ComponentPersistenceSelfTest'
+}
+
 tasks.matching { it.name == 'runServer' }.configureEach {
     dependsOn tasks.named('testClasses')
     classpath += sourceSets.test.output
@@ -145,6 +153,7 @@ tasks.named('check') {
     dependsOn tasks.named('verifyAbilityChargeTracking')
     dependsOn tasks.named('verifyConfigurationValidation')
     dependsOn tasks.named('verifyVanillaPermissionRules')
+    dependsOn tasks.named('verifyComponentPersistence')
 }
 
 java {
