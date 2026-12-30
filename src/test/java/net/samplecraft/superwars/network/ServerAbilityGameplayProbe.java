@@ -309,6 +309,14 @@ public final class ServerAbilityGameplayProbe {
         var ability = AbilityRegistry.get(fixture.abilityId());
         float manaBefore = mana.getCurrentMana();
         try {
+            List<LivingEntity> inRadius = CombatUtil.getEntitiesInRadius(
+                (ServerLevel) player.level(), player.position(), 1.5, player);
+            require(inRadius.contains(target),
+                "Chidori probe target must be visible to the live radius query before activation: candidates="
+                    + inRadius.size() + ", entityLookup="
+                    + (((ServerLevel) player.level()).getEntity(target.getUUID()) == target)
+                    + ", chunkLoaded=" + player.level().hasChunkAt(target.blockPosition())
+                    + ", removed=" + target.isRemoved());
             require(!ability.activate(player, component, 4, 14),
                 "Chidori must reject a hold one tick below its charge threshold");
             require(mana.getCurrentMana() == manaBefore
