@@ -561,8 +561,9 @@ public final class ServerAbilityGameplayProbe {
         LivingEntity blastTarget = spawnCombatProbeTarget(world,
             explosiveClone.position().add(1.0, 0.0, 0.0));
         float targetHealthBeforeBlast = blastTarget.getHealth();
-        require(explosiveClone.hurt(world.damageSources().generic(), 1_000.0f),
-            "A level-4 Shadow Clone must accept lethal damage so its death effect can run");
+        explosiveClone.hurt(world.damageSources().generic(), 1_000.0f);
+        require(!explosiveClone.isAlive(),
+            "Lethal damage must kill a level-4 Shadow Clone so its death effect can run");
         require(blastTarget.getHealth() < targetHealthBeforeBlast,
             "A level-4 Shadow Clone's death must damage a nearby live target");
         blastTarget.discard();
