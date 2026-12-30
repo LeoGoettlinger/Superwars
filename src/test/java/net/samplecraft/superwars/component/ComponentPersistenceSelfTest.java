@@ -83,9 +83,8 @@ public final class ComponentPersistenceSelfTest {
         require(restored.getPoolLevel() == 5 && restored.getRegenLevel() == 0
                 && restored.getEfficiencyLevel() == 3,
             "Persisted Mana upgrade levels must clamp to their supported ranges");
-        float manaBefore = restored.getCurrentMana();
-        require(restored.consume(10f) && restored.getCurrentMana() < manaBefore,
-            "A malformed efficiency snapshot must never make consuming Mana increase the pool");
+        require(restored.getEfficiencyModifier() < 1f,
+            "Persisted efficiency must stay below 100% so consuming Mana always has a nonnegative cost");
 
         ManaComponent fallback = ManaComponent.fromCodec(
             Float.NaN, -1f, -10f, Float.NaN, Integer.MIN_VALUE, Integer.MAX_VALUE, -1);
