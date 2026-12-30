@@ -593,6 +593,10 @@ public final class ServerAbilityGameplayProbe {
         // Keep the combat case near spawn; the other probe players stay far above ground to
         // avoid interactions with ambient entities during broad catalog sweeps.
         player.setPos(0.5, 64.0, 0.5);
+        // Point directly at the fixture target so the primary exercises the intended
+        // look-ray branch instead of depending on entity-query ordering in spawn.
+        player.setYRot(-90f);
+        player.setXRot(0f);
         Quirk homing = QuirkRegistry.get("homing");
         require(homing != null, "Homing must be registered before target-damage probing");
         QuirkComponent component = QuirkComponent.get(player);
