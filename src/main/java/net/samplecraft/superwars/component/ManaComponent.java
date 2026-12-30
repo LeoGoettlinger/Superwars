@@ -35,12 +35,17 @@ public class ManaComponent {
     static ManaComponent fromCodec(float cur, float max, float regen,
                                             float eff, int pool, int regenLv, int effLv) {
         ManaComponent c = new ManaComponent(null);
+        float defaultMax = Float.isFinite(c.maxMana) && c.maxMana >= 10f && c.maxMana <= 10_000f
+            ? c.maxMana : 100f;
         c.maxMana = Float.isFinite(max) && max >= 10f && max <= 10_000f
-            ? max : c.maxMana;
+            ? max : defaultMax;
         c.currentMana = Float.isFinite(cur)
             ? Math.max(0f, Math.min(cur, c.maxMana)) : 0f;
+        float defaultRegen = Float.isFinite(c.regenPerSecond)
+                && c.regenPerSecond >= 0f && c.regenPerSecond <= 100f
+            ? c.regenPerSecond : 2f;
         c.regenPerSecond = Float.isFinite(regen) && regen >= 0f && regen <= 100f
-            ? regen : c.regenPerSecond;
+            ? regen : defaultRegen;
         c.efficiencyModifier = Float.isFinite(eff)
             ? Math.max(0f, Math.min(eff, 0.99f)) : 0f;
         c.poolLevel = Math.max(0, Math.min(pool, 5));
