@@ -44,17 +44,29 @@ public final class ServerAbilityGameplayProbe {
         ServerLifecycleEvents.SERVER_STARTED.register(server -> {
             java.util.concurrent.atomic.AtomicReference<HomingProbeFixture> fixture =
                 new java.util.concurrent.atomic.AtomicReference<>();
-            java.util.concurrent.atomic.AtomicBoolean ran = new java.util.concurrent.atomic.AtomicBoolean();
+            java.util.concurrent.atomic.AtomicInteger stage = new java.util.concurrent.atomic.AtomicInteger();
+            java.util.concurrent.atomic.AtomicInteger ticksAfterHoming = new java.util.concurrent.atomic.AtomicInteger();
             ServerTickEvents.END_SERVER_TICK.register(tickServer -> {
-                if (tickServer != server || ran.get()) return;
-                if (fixture.get() == null) {
+                if (tickServer != server) return;
+                if (stage.get() == 0) {
                     // Spawn on one completed tick, then test after entity sections have indexed it.
                     fixture.set(prepareHomingProbeFixture(server));
+                    stage.set(1);
                     return;
                 }
-                if (ran.compareAndSet(false, true)) {
-                    verifyHomingPrimaryDamagesNearbyTarget(server, fixture.get());
+                if (stage.get() == 1) {
+                    verifyHomingPrimaryDamagesNearbyTarget(tickServer, fixture.get());
                     runAllGameplayProbes(tickServer);
+                    stage.set(2);
+                    return;
+                }
+                // Allow Minecraft's normal hurt-resistance window to expire before checking a
+                // second independent damage path against the same live target.
+                if (stage.get() == 2 && ticksAfterHoming.incrementAndGet() >= 12) {
+                    verifyBigFistDoubleChopDamagesNearbyTarget(tickServer, fixture.get());
+                    fixture.get().target().discard();
+                    fixture.get().player().discard();
+                    stage.set(3);
                 }
             });
         });
@@ -339,8 +351,39 @@ public final class ServerAbilityGameplayProbe {
         require(fixture.mana().getCurrentMana() < manaBefore
                 && fixture.component().getCooldownTicks("primary") > 0,
             "A target-damaging Homing primary must spend Mana and start its cooldown");
-        target.discard();
-        player.discard();
+    }
+
+    private static void verifyBigFistDoubleChopDamagesNearbyTarget(
+            MinecraftServer server, HomingProbeFixture fixture) {
+        ServerLevel world = server.overworld();
+        ServerPlayer player = fixture.player();
+        LivingEntity target = fixture.target();
+        Quirk bigFist = QuirkRegistry.get("big_fist");
+        require(bigFist != null, "Big Fist must be registered before AoE damage probing");
+        SubAbility doubleChop = bigFist.getSubAbilities().stream()
+            .filter(ability -> ability.getId().equals("double_chop"))
+            .findFirst().orElseThrow(() -> new AssertionError("Big Fist Double Chop was not registered"));
+
+        fixture.component().setQuirk(bigFist.getId());
+        fixture.component().setQuirkLevel(10);
+        fixture.component().setSubAbilityLevel(doubleChop.getId(), 1);
+        fixture.mana().restoreFull();
+        var candidates = CombatUtil.getEntitiesInRadius(world, player.position(), 4, player);
+        require(candidates.contains(target),
+            "Big Fist Double Chop's live radius query must include the target after the hit cooldown expires");
+
+        float healthBefore = target.getHealth();
+        float manaBefore = fixture.mana().getCurrentMana();
+        String key = "sub" + doubleChop.getSlotIndex();
+        AbilityActivationHandler.handleInput(player, key, true, 1_200);
+        AbilityActivationHandler.handleInput(player, key, false, 1_201);
+        require(target.getHealth() < healthBefore,
+            "Network-dispatched Big Fist Double Chop must damage a nearby live target");
+        require(fixture.mana().getCurrentMana() < manaBefore
+                && fixture.component().getCooldownTicks("sub_" + doubleChop.getId()) > 0,
+            "A target-damaging Double Chop must spend Mana and start its configured sub-ability cooldown");
+        SuperwarsMain.LOGGER.info(
+            "[CI gameplay] Big Fist Double Chop damaged a nearby live target through the network activation handler.");
     }
 
     private static LivingEntity spawnCombatProbeTarget(ServerLevel world, ServerPlayer player) {
