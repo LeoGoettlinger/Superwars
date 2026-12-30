@@ -17,6 +17,7 @@ import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
 import net.samplecraft.superwars.SuperwarsMain;
 import net.samplecraft.superwars.ability.universal.UniversalAbility;
 import net.samplecraft.superwars.component.ManaComponent;
@@ -41,6 +42,8 @@ public final class ServerAbilityGameplayProbe {
                                        ManaComponent mana, SubAbility doubleChop, LivingEntity target) {}
     private record AcidProbeFixture(ServerPlayer player, QuirkComponent component,
                                     ManaComponent mana, SubAbility supernova, LivingEntity target) {}
+    private record RasenganProbeFixture(ServerPlayer player, QuirkComponent component,
+                                        ManaComponent mana, LivingEntity target) {}
 
     private ServerAbilityGameplayProbe() {}
 
@@ -52,20 +55,25 @@ public final class ServerAbilityGameplayProbe {
                 new java.util.concurrent.atomic.AtomicReference<>();
             java.util.concurrent.atomic.AtomicReference<AcidProbeFixture> acidFixture =
                 new java.util.concurrent.atomic.AtomicReference<>();
+            java.util.concurrent.atomic.AtomicReference<RasenganProbeFixture> rasenganFixture =
+                new java.util.concurrent.atomic.AtomicReference<>();
             java.util.concurrent.atomic.AtomicBoolean ran = new java.util.concurrent.atomic.AtomicBoolean();
             ServerTickEvents.END_SERVER_TICK.register(tickServer -> {
                 if (tickServer != server || ran.get()) return;
-                if (homingFixture.get() == null || bigFistFixture.get() == null || acidFixture.get() == null) {
+                if (homingFixture.get() == null || bigFistFixture.get() == null
+                        || acidFixture.get() == null || rasenganFixture.get() == null) {
                     // Spawn all cases on one completed tick, then test after entity sections have indexed them.
                     if (homingFixture.get() == null) homingFixture.set(prepareHomingProbeFixture(server));
                     if (bigFistFixture.get() == null) bigFistFixture.set(prepareBigFistProbeFixture(server));
                     if (acidFixture.get() == null) acidFixture.set(prepareAcidProbeFixture(server));
+                    if (rasenganFixture.get() == null) rasenganFixture.set(prepareRasenganProbeFixture(server));
                     return;
                 }
                 if (ran.compareAndSet(false, true)) {
                     verifyHomingPrimaryDamagesNearbyTarget(tickServer, homingFixture.get());
                     verifyBigFistDoubleChopDamagesNearbyTarget(tickServer, bigFistFixture.get());
                     verifyAcidSupernovaDamagesAndPoisonsNearbyTarget(acidFixture.get());
+                    verifyChargedRasenganDamagesAndRootsTarget(rasenganFixture.get());
                     runAllGameplayProbes(tickServer);
                     homingFixture.get().target().discard();
                     homingFixture.get().player().discard();
@@ -73,6 +81,8 @@ public final class ServerAbilityGameplayProbe {
                     bigFistFixture.get().player().discard();
                     acidFixture.get().target().discard();
                     acidFixture.get().player().discard();
+                    rasenganFixture.get().target().discard();
+                    rasenganFixture.get().player().discard();
                 }
             });
         });
@@ -374,6 +384,18 @@ public final class ServerAbilityGameplayProbe {
         return new AcidProbeFixture(player, component, mana, supernova, target);
     }
 
+    private static RasenganProbeFixture prepareRasenganProbeFixture(MinecraftServer server) {
+        ServerLevel world = server.overworld();
+        ServerPlayer player = fakePlayer(world, "rasengan-charged-target-damage");
+        player.setPos(300.5, 64.0, 300.5);
+        QuirkComponent component = QuirkComponent.get(player);
+        component.setUniversalAbilityLevel("rasengan", 4);
+        ManaComponent mana = prepareMana(player);
+        Vec3 impact = player.getEyePosition().add(player.getLookAngle().scale(15));
+        LivingEntity target = spawnCombatProbeTarget(world, impact);
+        return new RasenganProbeFixture(player, component, mana, target);
+    }
+
     private static void verifyHomingPrimaryDamagesNearbyTarget(
             MinecraftServer server, HomingProbeFixture fixture) {
         ServerLevel world = server.overworld();
@@ -442,7 +464,33 @@ public final class ServerAbilityGameplayProbe {
             "[CI gameplay] Acid Supernova damaged and poisoned a nearby live target through the network activation handler.");
     }
 
+    private static void verifyChargedRasenganDamagesAndRootsTarget(RasenganProbeFixture fixture) {
+        ServerPlayer player = fixture.player();
+        LivingEntity target = fixture.target();
+        Vec3 impact = player.getEyePosition().add(player.getLookAngle().scale(15));
+        require(CombatUtil.getEntitiesInRadius((ServerLevel) player.level(), impact, 7, player).contains(target),
+            "Fully charged Rasengan's expanded impact radius must include its isolated target");
+
+        float healthBefore = target.getHealth();
+        float manaBefore = fixture.mana().getCurrentMana();
+        AbilityActivationHandler.handleInput(player, "ua0", true, 2_400);
+        AbilityActivationHandler.handleInput(player, "ua0", false, 2_420);
+        require(target.getHealth() < healthBefore,
+            "A server-measured full-charge Rasengan must damage a target at its impact point");
+        require(target.hasEffect(MobEffects.SLOWNESS),
+            "Level-4 fully charged Rasengan must root targets in its impact area");
+        require(fixture.mana().getCurrentMana() < manaBefore
+                && fixture.component().getCooldownTicks("ua_rasengan") > 0,
+            "A target-damaging Rasengan must consume Mana and start its cooldown");
+        SuperwarsMain.LOGGER.info(
+            "[CI gameplay] Charged Rasengan damaged and rooted a live target through the network activation handler.");
+    }
+
     private static LivingEntity spawnCombatProbeTarget(ServerLevel world, ServerPlayer player) {
+        return spawnCombatProbeTarget(world, new Vec3(player.getX() + 2.0, player.getY(), player.getZ()));
+    }
+
+    private static LivingEntity spawnCombatProbeTarget(ServerLevel world, Vec3 position) {
         EntityType<?> sheepType = BuiltInRegistries.ENTITY_TYPE
             .get(Identifier.fromNamespaceAndPath("minecraft", "sheep")).orElseThrow().value();
         Entity created = sheepType.create(world, EntitySpawnReason.TRIGGERED);
@@ -453,7 +501,7 @@ public final class ServerAbilityGameplayProbe {
         var maxHealth = target.getAttribute(Attributes.MAX_HEALTH);
         if (maxHealth != null) maxHealth.setBaseValue(1_024.0);
         target.setHealth(1_024.0f);
-        target.setPos(player.getX() + 2.0, player.getY(), player.getZ());
+        target.setPos(position.x, position.y, position.z);
         world.getChunkAt(net.minecraft.core.BlockPos.containing(target.position()));
         require(world.addFreshEntity(target), "The combat target must be added to the live ServerLevel");
         return target;
