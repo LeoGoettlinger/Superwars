@@ -128,6 +128,7 @@ public final class ServerAbilityGameplayProbe {
 
     private static void runAllGameplayProbes(MinecraftServer server) {
         SuperwarsMain.LOGGER.info("[CI gameplay] Starting exhaustive ability runtime probe.");
+        verifyInvalidUniversalLevelsRejected(server);
         verifyHardeningAndDash(server);
         verifyChargedHomingSubAbility(server);
         verifyHalfColdHoldThreshold(server);
@@ -422,6 +423,33 @@ public final class ServerAbilityGameplayProbe {
             net.samplecraft.superwars.ability.universal.MalevolentShrineAbility.ACTIVE_DOMAINS
                 .remove(player.getUUID());
             target.discard();
+            player.discard();
+        }
+    }
+
+    private static void verifyInvalidUniversalLevelsRejected(MinecraftServer server) {
+        ServerPlayer player = fakePlayer(server.overworld(), "invalid-universal-level-guard");
+        QuirkComponent component = QuirkComponent.get(player);
+        ManaComponent mana = prepareMana(player);
+        String[] abilityIds = {"rasengan", "chidori", "shadow_clone", "infinite_void", "malevolent_shrine"};
+        float manaBefore = mana.getCurrentMana();
+        try {
+            for (int slot = 0; slot < abilityIds.length; slot++) {
+                String abilityId = abilityIds[slot];
+                component.setUniversalAbilityLevel(abilityId, 99);
+                String key = "ua" + slot;
+                int tick = 100 + slot;
+                AbilityActivationHandler.handleInput(player, key, true, tick);
+                AbilityActivationHandler.handleInput(player, key, false, tick);
+                require(component.getCooldownTicks("ua_" + abilityId) == 0,
+                    "Out-of-range Universal Ability level must be rejected without cooldown: " + abilityId);
+            }
+            require(mana.getCurrentMana() == manaBefore,
+                "Out-of-range Universal Ability levels must not consume Mana");
+            SuperwarsMain.LOGGER.info(
+                "[CI gameplay] All five Universal Abilities safely rejected out-of-range levels through input dispatch.");
+        } finally {
+            AbilityChargeTracker.clear(player.getUUID());
             player.discard();
         }
     }

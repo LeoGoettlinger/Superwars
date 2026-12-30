@@ -166,6 +166,10 @@ public class AbilityActivationHandler {
             player.sendSystemMessage(net.minecraft.network.chat.Component.literal("§c" + ability.getDisplayName() + " is not unlocked!"));
             return;
         }
+        if (level > ability.getMaxLevel()) {
+            player.sendSystemMessage(Component.literal("§cInvalid upgrade level for " + ability.getDisplayName() + "."));
+            return;
+        }
         boolean success = ability.activate(player, component, level, held);
         if (success) {
             net.samplecraft.superwars.stats.PlayerStatsManager.onAbilityUsed(player.getUUID(), abilityId);
