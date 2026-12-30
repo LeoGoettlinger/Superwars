@@ -129,7 +129,10 @@ public class QuirkComponent {
 
     // ── Magic Points ──────────────────────────────────────────────────────
     public int  getMagicPoints()         { return magicPoints; }
-    public void addMagicPoints(int n)    { this.magicPoints += n; }
+    public void addMagicPoints(int n) {
+        long adjusted = (long) magicPoints + n;
+        this.magicPoints = (int) Math.max(0L, Math.min(Integer.MAX_VALUE, adjusted));
+    }
     public boolean spendMagicPoints(int n) { if (n < 0 || magicPoints < n) return false; magicPoints -= n; return true; }
     public void setMagicPoints(int n)    { this.magicPoints = Math.max(0, n); }
 
