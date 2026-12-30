@@ -3,7 +3,7 @@ package net.samplecraft.superwars.component;
 import com.google.gson.JsonObject;
 import com.mojang.serialization.JsonOps;
 
-/** Persistence regressions for QuirkComponent's saved fields and malformed legacy values. */
+/** Persistence regressions for component round trips and malformed saved values. */
 public final class ComponentPersistenceSelfTest {
     private ComponentPersistenceSelfTest() {}
 
@@ -11,6 +11,7 @@ public final class ComponentPersistenceSelfTest {
         verifiesPersistentStateRoundTripAndTransientReset();
         verifiesMalformedLevelAndMpAreNormalized();
         verifiesMalformedManaSnapshotsAreSafe();
+        verifiesManaNormalizationBoundaries();
         System.out.println("PASS: component persistence preserves durable state, resets transient state, and normalizes malformed bounds");
     }
 
@@ -86,6 +87,42 @@ public final class ComponentPersistenceSelfTest {
                 && Float.isFinite(fallback.efficiencyModifier())
                 && fallback.efficiencyModifier() == 0f,
             "Non-finite and negative persisted Mana values must recover to safe finite defaults");
+    }
+
+    private static void verifiesManaNormalizationBoundaries() {
+        ManaComponent.PersistedValues minimum = ManaComponent.normalizeCodecValues(
+            -1f, 10f, 0f, -1f, Integer.MIN_VALUE, Integer.MIN_VALUE, Integer.MIN_VALUE,
+            100f, 2f);
+        require(minimum.currentMana() == 0f && minimum.maxMana() == 10f
+                && minimum.regenPerSecond() == 0f && minimum.efficiencyModifier() == 0f
+                && minimum.poolLevel() == 0 && minimum.regenLevel() == 0
+                && minimum.efficiencyLevel() == 0,
+            "Supported lower bounds and underflowed values must normalize to their exact safe limits");
+
+        ManaComponent.PersistedValues maximum = ManaComponent.normalizeCodecValues(
+            Float.POSITIVE_INFINITY, 10_000f, 100f, 1f,
+            Integer.MAX_VALUE, Integer.MAX_VALUE, Integer.MAX_VALUE, 100f, 2f);
+        require(maximum.currentMana() == 0f && maximum.maxMana() == 10_000f
+                && maximum.regenPerSecond() == 100f && maximum.efficiencyModifier() == 0.99f
+                && maximum.poolLevel() == 5 && maximum.regenLevel() == 3
+                && maximum.efficiencyLevel() == 3,
+            "Supported upper bounds and overflowed upgrade levels must normalize to exact safe limits");
+
+        ManaComponent.PersistedValues configuredFallbacks = ManaComponent.normalizeCodecValues(
+            200f, 9.99f, -0.01f, Float.NEGATIVE_INFINITY,
+            2, 1, 2, 250f, 7f);
+        require(configuredFallbacks.currentMana() == 200f && configuredFallbacks.maxMana() == 250f
+                && configuredFallbacks.regenPerSecond() == 7f
+                && configuredFallbacks.efficiencyModifier() == 0f,
+            "Invalid saved max, regen, and non-finite efficiency must use safe configured fallbacks");
+
+        ManaComponent.PersistedValues hardFallbacks = ManaComponent.normalizeCodecValues(
+            1f, Float.POSITIVE_INFINITY, Float.NaN, 0.5f,
+            0, 0, 0, Float.NEGATIVE_INFINITY, Float.NaN);
+        require(hardFallbacks.currentMana() == 1f && hardFallbacks.maxMana() == 100f
+                && hardFallbacks.regenPerSecond() == 2f
+                && hardFallbacks.efficiencyModifier() == 0.5f,
+            "Invalid configured defaults must fall back to deterministic built-in Mana values");
     }
 
     private static void require(boolean condition, String message) {
