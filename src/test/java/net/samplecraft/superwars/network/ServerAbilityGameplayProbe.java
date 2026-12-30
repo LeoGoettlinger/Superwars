@@ -64,7 +64,7 @@ public final class ServerAbilityGameplayProbe {
                 new java.util.concurrent.atomic.AtomicReference<>();
             java.util.concurrent.atomic.AtomicInteger stage = new java.util.concurrent.atomic.AtomicInteger();
             ServerTickEvents.END_SERVER_TICK.register(tickServer -> {
-                if (tickServer != server || stage.get() >= 2) return;
+                if (tickServer != server || stage.get() >= 3) return;
                 if (homingFixture.get() == null || bigFistFixture.get() == null
                         || acidFixture.get() == null || rasenganFixture.get() == null
                         || shadowCloneFixture.get() == null) {
@@ -100,6 +100,7 @@ public final class ServerAbilityGameplayProbe {
                         shadowCloneFixture.get().player().getBoundingBox().inflate(16), clone -> true)
                         .forEach(Entity::discard);
                     shadowCloneFixture.get().player().discard();
+                    stage.set(3);
                 }
             });
         });
@@ -421,7 +422,11 @@ public final class ServerAbilityGameplayProbe {
         QuirkComponent component = QuirkComponent.get(player);
         component.setUniversalAbilityLevel("shadow_clone", 4);
         ManaComponent mana = prepareMana(player);
-        world.getChunkAt(net.minecraft.core.BlockPos.containing(player.position()));
+        net.minecraft.world.level.ChunkPos chunkPos = new net.minecraft.world.level.ChunkPos(player.blockPosition());
+        world.setChunkForced(chunkPos, true);
+        world.getChunkAt(player.blockPosition());
+        require(world.hasChunkAt(player.blockPosition()),
+            "Shadow Clone probe fixture must reside in a forced, loaded chunk");
         return new ShadowCloneProbeFixture(player, component, mana);
     }
 
