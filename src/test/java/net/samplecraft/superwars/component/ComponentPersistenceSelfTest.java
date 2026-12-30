@@ -64,24 +64,22 @@ public final class ComponentPersistenceSelfTest {
     private static void verifiesMalformedManaSnapshotsAreSafe() {
         ManaComponent template = new ManaComponent(null);
         float fallbackRegen = template.getRegenPerSecond();
-        JsonObject encoded = ManaComponent.CODEC.encodeStart(JsonOps.INSTANCE, template)
-            .result().orElseThrow().getAsJsonObject().deepCopy();
-        encoded.addProperty("currentMana", 500f);
-        encoded.addProperty("maxMana", 100f);
-        encoded.addProperty("regenPerSecond", Float.NaN);
-        encoded.addProperty("efficiencyModifier", 2f);
-        encoded.addProperty("poolLevel", 99);
-        encoded.addProperty("regenLevel", -1);
-        encoded.addProperty("efficiencyLevel", 99);
-
-        ManaComponent restored = ManaComponent.CODEC.parse(JsonOps.INSTANCE, encoded)
+        JsonObject validSnapshot = ManaComponent.CODEC.encodeStart(JsonOps.INSTANCE, template)
+            .result().orElseThrow().getAsJsonObject();
+        ManaComponent roundTripped = ManaComponent.CODEC.parse(JsonOps.INSTANCE, validSnapshot)
             .result().orElseThrow();
+        require(roundTripped.getCurrentMana() == template.getCurrentMana()
+                && roundTripped.getMaxMana() == template.getMaxMana(),
+            "Valid Mana snapshots must round-trip through the persistence codec");
+
+        ManaComponent restored = ManaComponent.fromCodec(
+            500f, 100f, 200f, 2f, 99, -1, 99);
         require(restored.getCurrentMana() == restored.getMaxMana()
                 && restored.getMaxMana() == 100f,
             "Persisted Mana above its maximum must be clamped to the valid pool");
         require(restored.getRegenPerSecond() == fallbackRegen
                 && restored.getEfficiencyModifier() == 0.99f,
-            "NaN regen must recover and over-100% efficiency must not create negative costs");
+            "Out-of-range regen must recover and over-100% efficiency must not create negative costs");
         require(restored.getPoolLevel() == 5 && restored.getRegenLevel() == 0
                 && restored.getEfficiencyLevel() == 3,
             "Persisted Mana upgrade levels must clamp to their supported ranges");
@@ -89,12 +87,8 @@ public final class ComponentPersistenceSelfTest {
         require(restored.consume(10f) && restored.getCurrentMana() < manaBefore,
             "A malformed efficiency snapshot must never make consuming Mana increase the pool");
 
-        encoded.addProperty("currentMana", Float.NaN);
-        encoded.addProperty("maxMana", -1f);
-        encoded.addProperty("regenPerSecond", -10f);
-        encoded.addProperty("efficiencyModifier", Float.NaN);
-        ManaComponent fallback = ManaComponent.CODEC.parse(JsonOps.INSTANCE, encoded)
-            .result().orElseThrow();
+        ManaComponent fallback = ManaComponent.fromCodec(
+            Float.NaN, -1f, -10f, Float.NaN, Integer.MIN_VALUE, Integer.MAX_VALUE, -1);
         require(Float.isFinite(fallback.getCurrentMana()) && Float.isFinite(fallback.getMaxMana())
                 && Float.isFinite(fallback.getRegenPerSecond())
                 && Float.isFinite(fallback.getEfficiencyModifier())

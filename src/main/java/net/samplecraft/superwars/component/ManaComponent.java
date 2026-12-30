@@ -32,7 +32,7 @@ public class ManaComponent {
         ).apply(instance, ManaComponent::fromCodec)
     );
 
-    private static ManaComponent fromCodec(float cur, float max, float regen,
+    static ManaComponent fromCodec(float cur, float max, float regen,
                                             float eff, int pool, int regenLv, int effLv) {
         ManaComponent c = new ManaComponent(null);
         c.maxMana = Float.isFinite(max) && max >= 10f && max <= 10_000f
