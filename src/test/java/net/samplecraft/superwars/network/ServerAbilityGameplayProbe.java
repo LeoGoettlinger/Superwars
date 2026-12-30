@@ -324,13 +324,15 @@ public final class ServerAbilityGameplayProbe {
                     + (((ServerLevel) player.level()).getEntity(target.getUUID()) == target)
                     + ", chunkLoaded=" + player.level().hasChunkAt(target.blockPosition())
                     + ", removed=" + target.isRemoved());
-            require(!ability.activate(player, component, 4, 14),
-                "Chidori must reject a hold one tick below its charge threshold");
+            AbilityActivationHandler.handleInput(player, "ua1", true, 100);
+            AbilityActivationHandler.handleInput(player, "ua1", false, 114);
             require(mana.getCurrentMana() == manaBefore
                     && component.getCooldownTicks("ua_chidori") == 0,
-                "An undercharged Chidori must not consume Mana or start cooldown");
-            require(ability.activate(player, component, 4, 15),
-                "Chidori must activate at its 15-tick minimum charge");
+                "A network-dispatched undercharged Chidori must not consume Mana or start cooldown");
+            AbilityActivationHandler.handleInput(player, "ua1", true, 200);
+            AbilityActivationHandler.handleInput(player, "ua1", false, 215);
+            require(component.getCooldownTicks("ua_chidori") > 0,
+                "A network-dispatched Chidori must activate at its 15-tick minimum charge");
             float targetHealthBefore = target.getHealth();
             ability.tickActive(player, component, 4);
             require(target.getHealth() < targetHealthBefore,
@@ -347,6 +349,7 @@ public final class ServerAbilityGameplayProbe {
             SuperwarsMain.LOGGER.info(
                 "[CI gameplay] Charged level-4 Chidori damaged and debuffed a live target.");
         } finally {
+            AbilityChargeTracker.clear(player.getUUID());
             target.discard();
             player.discard();
         }
