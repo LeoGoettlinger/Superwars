@@ -422,8 +422,8 @@ public final class ServerAbilityGameplayProbe {
         QuirkComponent component = QuirkComponent.get(player);
         component.setUniversalAbilityLevel("shadow_clone", 4);
         ManaComponent mana = prepareMana(player);
-        net.minecraft.world.level.ChunkPos chunkPos = new net.minecraft.world.level.ChunkPos(player.blockPosition());
-        world.setChunkForced(chunkPos, true);
+        world.setChunkForced(player.blockPosition().getX() >> 4,
+            player.blockPosition().getZ() >> 4, true);
         world.getChunkAt(player.blockPosition());
         require(world.hasChunkAt(player.blockPosition()),
             "Shadow Clone probe fixture must reside in a forced, loaded chunk");
