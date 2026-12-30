@@ -10,6 +10,7 @@ public final class ComponentPersistenceSelfTest {
     public static void main(String[] args) {
         verifiesPersistentStateRoundTripAndTransientReset();
         verifiesMalformedLevelAndMpAreNormalized();
+        verifiesMagicPointSpendingBoundaries();
         verifiesMalformedManaSnapshotsAreSafe();
         verifiesManaNormalizationBoundaries();
         System.out.println("PASS: component persistence preserves durable state, resets transient state, and normalizes malformed bounds");
@@ -60,6 +61,19 @@ public final class ComponentPersistenceSelfTest {
             "Malformed persisted Quirk levels must clamp to the supported maximum");
         require(restored.getMagicPoints() == 0,
             "Malformed negative persisted MP must not create a negative balance");
+    }
+
+    private static void verifiesMagicPointSpendingBoundaries() {
+        QuirkComponent component = new QuirkComponent();
+        component.setMagicPoints(12);
+        require(!component.spendMagicPoints(-1) && component.getMagicPoints() == 12,
+            "A negative MP spend must be rejected without crediting the balance");
+        require(component.spendMagicPoints(0) && component.getMagicPoints() == 12,
+            "Spending zero MP must be a successful no-op");
+        require(component.spendMagicPoints(12) && component.getMagicPoints() == 0,
+            "Spending the exact MP balance must succeed and leave zero");
+        require(!component.spendMagicPoints(1) && component.getMagicPoints() == 0,
+            "An unaffordable MP spend must fail without changing the balance");
     }
 
     private static void verifiesMalformedManaSnapshotsAreSafe() {

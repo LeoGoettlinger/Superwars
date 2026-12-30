@@ -130,7 +130,7 @@ public class QuirkComponent {
     // ── Magic Points ──────────────────────────────────────────────────────
     public int  getMagicPoints()         { return magicPoints; }
     public void addMagicPoints(int n)    { this.magicPoints += n; }
-    public boolean spendMagicPoints(int n) { if (magicPoints < n) return false; magicPoints -= n; return true; }
+    public boolean spendMagicPoints(int n) { if (n < 0 || magicPoints < n) return false; magicPoints -= n; return true; }
     public void setMagicPoints(int n)    { this.magicPoints = Math.max(0, n); }
 
     // ── Active ability data ───────────────────────────────────────────────
