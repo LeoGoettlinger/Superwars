@@ -897,6 +897,14 @@ public final class ServerAbilityGameplayProbe {
         ManaComponent mana = ManaComponent.get(player);
         mana.applyPoolUpgrade(5);
         mana.restoreFull();
+        float startingMana = mana.getCurrentMana();
+        for (float invalidCost : new float[]{-1f, Float.NaN,
+                Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY}) {
+            require(!mana.consume(invalidCost) && mana.getCurrentMana() == startingMana,
+                "Regular Mana consumption must reject invalid costs without changing the pool");
+            require(!mana.consumeRaw(invalidCost) && mana.getCurrentMana() == startingMana,
+                "Raw Mana consumption must reject invalid costs without changing the pool");
+        }
         return mana;
     }
 

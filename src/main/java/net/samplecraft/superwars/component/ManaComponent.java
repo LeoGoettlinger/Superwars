@@ -109,15 +109,16 @@ public class ManaComponent {
 
     // ── Mana operations ───────────────────────────────────────────────────
     public boolean consume(float amount) {
+        if (!Float.isFinite(amount) || amount < 0f) return false;
         float actual = amount * (1f - efficiencyModifier);
-        if (lockedOut || currentMana < actual) return false;
+        if (!Float.isFinite(actual) || actual < 0f || lockedOut || currentMana < actual) return false;
         currentMana = Math.max(0, currentMana - actual);
         pauseRegen();
         return true;
     }
 
     public boolean consumeRaw(float amount) {
-        if (lockedOut || currentMana < amount) return false;
+        if (!Float.isFinite(amount) || amount < 0f || lockedOut || currentMana < amount) return false;
         currentMana = Math.max(0, currentMana - amount);
         return true;
     }
