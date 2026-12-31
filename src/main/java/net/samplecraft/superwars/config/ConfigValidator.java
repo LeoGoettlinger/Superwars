@@ -89,6 +89,16 @@ public final class ConfigValidator {
             warnings.add("streak_bonus_mp out of range, clamping to 20.");
             quests.streakBonusMp = 20;
         }
+        if (quests.streakRequiredDays < 1 || quests.streakRequiredDays > 365) {
+            warnings.add("streak_required_days out of range [1-365], clamping to 3.");
+            quests.streakRequiredDays = 3;
+        }
+        if (!isValidDayOfWeek(quests.weeklyResetDay)) {
+            warnings.add("weekly_reset_day is invalid, defaulting to MONDAY.");
+            quests.weeklyResetDay = "MONDAY";
+        } else {
+            quests.weeklyResetDay = quests.weeklyResetDay.trim().toUpperCase(Locale.ROOT);
+        }
         if (!finiteInRange(balance.mpRewardMultiplier, Float.MIN_VALUE, 100)) {
             warnings.add("mp_reward_multiplier out of range (0-100], clamping to 1.0.");
             balance.mpRewardMultiplier = 1.0f;
@@ -175,6 +185,16 @@ public final class ConfigValidator {
 
     private static boolean finiteInRange(float value, float minimum, float maximum) {
         return Float.isFinite(value) && value >= minimum && value <= maximum;
+    }
+
+    private static boolean isValidDayOfWeek(String value) {
+        if (value == null || value.isBlank()) return false;
+        try {
+            java.time.DayOfWeek.valueOf(value.trim().toUpperCase(Locale.ROOT));
+            return true;
+        } catch (IllegalArgumentException invalidDay) {
+            return false;
+        }
     }
 
     private static boolean isValidTimeString(String value) {

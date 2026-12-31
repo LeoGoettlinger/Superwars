@@ -37,6 +37,8 @@ public final class ConfigValidatorSelfTest {
         quests.dailyQuestCount = 20;
         quests.weeklyQuestCount = 10;
         quests.streakBonusMp = 10_000;
+        quests.streakRequiredDays = 365;
+        quests.weeklyResetDay = "sunday";
         quests.dailyResetTimeUtc = "23:59";
 
         PerformanceConfig performance = new PerformanceConfig();
@@ -53,6 +55,8 @@ public final class ConfigValidatorSelfTest {
         require(warnings.isEmpty(), "Documented boundary values should not produce warnings: " + warnings);
         require("mysql".equals(database.type), "Valid database type should be normalized to lowercase");
         require(quests.dailyResetTimeUtc.equals("23:59"), "Last valid minute of day should be accepted");
+        require(quests.streakRequiredDays == 365 && "SUNDAY".equals(quests.weeklyResetDay),
+            "Valid streak bounds and case-insensitive weekly reset days should be accepted and normalized");
     }
 
     private static void verifiesInvalidAndNonFiniteValuesAreNormalized() {
@@ -78,6 +82,8 @@ public final class ConfigValidatorSelfTest {
         quests.dailyQuestCount = 0;
         quests.weeklyQuestCount = 11;
         quests.streakBonusMp = -1;
+        quests.streakRequiredDays = 0;
+        quests.weeklyResetDay = "NOT_A_DAY";
         quests.dailyResetTimeUtc = "24:00";
 
         PerformanceConfig performance = new PerformanceConfig();
@@ -102,8 +108,10 @@ public final class ConfigValidatorSelfTest {
                 && balance.pvpCcDurationMultiplier == 0.5f && balance.cooldownMultiplier == 1,
             "Balance values must return to safe defaults, including NaN and infinity");
         require(quests.dailyQuestCount == 4 && quests.weeklyQuestCount == 2
-                && quests.streakBonusMp == 20 && "06:00".equals(quests.dailyResetTimeUtc),
-            "Quest count, reward, and clock values must be normalized");
+                && quests.streakBonusMp == 20 && quests.streakRequiredDays == 3
+                && "MONDAY".equals(quests.weeklyResetDay)
+                && "06:00".equals(quests.dailyResetTimeUtc),
+            "Quest counts, rewards, streak settings, weekly day, and clock values must be normalized");
         require(performance.maxParticlesPerEffect == 80 && performance.maxClonesPerPlayer == 4
                 && performance.maxClonesServerTotal == 40,
             "Performance caps must be normalized in a safe order");

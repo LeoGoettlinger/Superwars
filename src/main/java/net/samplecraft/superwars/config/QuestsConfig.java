@@ -18,7 +18,7 @@ public class QuestsConfig {
     /** UTC time for daily quest reset (HH:MM format). Default: "06:00". */
     @SerializedName("daily_reset_time_utc")    public String dailyResetTimeUtc    = "06:00";
 
-    /** Day of week for weekly quest reset. Default: "MONDAY". */
+    /** Day of week for weekly quest reset. Case-insensitive; Default: "MONDAY". */
     @SerializedName("weekly_reset_day")        public String weeklyResetDay       = "MONDAY";
 
     // ── Streak ────────────────────────────────────────────────────────────
@@ -26,7 +26,7 @@ public class QuestsConfig {
     /** MP bonus awarded for completing all daily quests N consecutive days. Default: 20. */
     @SerializedName("streak_bonus_mp")         public int    streakBonusMp        = 20;
 
-    /** Number of consecutive days required to trigger the streak bonus. Default: 3. */
+    /** Consecutive days required for the streak bonus. Range: 1–365. Default: 3. */
     @SerializedName("streak_required_days")    public int    streakRequiredDays   = 3;
 
     // ── Rewards ───────────────────────────────────────────────────────────
