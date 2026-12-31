@@ -915,6 +915,10 @@ public final class ServerAbilityGameplayProbe {
                 && Float.isFinite(mana.getEfficiencyModifier())
                 && mana.getEfficiencyModifier() <= 0.99f,
             "Oversized Mana upgrade levels must clamp to their supported tiers and safe values");
+        // Return the fixture to its expected baseline upgrades before ability cost assertions.
+        mana.applyPoolUpgrade(5);
+        mana.applyRegenUpgrade(0);
+        mana.applyEfficiencyUpgrade(0);
         mana.restoreFull();
         float startingMana = mana.getCurrentMana();
         for (float invalidCost : new float[]{-1f, Float.NaN,
