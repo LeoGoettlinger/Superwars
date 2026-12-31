@@ -176,9 +176,12 @@ public class QuestManager {
         LocalDate today = LocalDate.now(ZoneOffset.UTC);
         LocalDate last = LAST_STREAK_DATE.get(player.getUUID());
 
-        if (last == null || last.isBefore(today)) {
+        QuestStreakProgress.Advance advance = QuestStreakProgress.advance(
+            STREAK.getOrDefault(player.getUUID(), 0), last, today);
+        if (advance.advanced()) {
             LAST_STREAK_DATE.put(player.getUUID(), today);
-            int streak = STREAK.merge(player.getUUID(), 1, Integer::sum);
+            int streak = advance.streak();
+            STREAK.put(player.getUUID(), streak);
 
             if (streak >= SuperwarsConfig.get().streakRequiredDays) {
                 int bonus = SuperwarsConfig.get().streakBonusMp;

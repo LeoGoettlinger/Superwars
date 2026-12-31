@@ -149,6 +149,14 @@ tasks.register('verifyQuestProgress', JavaExec) {
     mainClass = 'net.samplecraft.superwars.quest.QuestProgressSelfTest'
 }
 
+tasks.register('verifyQuestStreakProgress', JavaExec) {
+    group = 'verification'
+    description = 'Checks streak continuation, same-day idempotence, gap resets, and malformed dates.'
+    dependsOn tasks.named('testClasses')
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'net.samplecraft.superwars.quest.QuestStreakProgressSelfTest'
+}
+
 tasks.matching { it.name == 'runServer' }.configureEach {
     dependsOn tasks.named('testClasses')
     classpath += sourceSets.test.output
@@ -163,6 +171,7 @@ tasks.named('check') {
     dependsOn tasks.named('verifyVanillaPermissionRules')
     dependsOn tasks.named('verifyComponentPersistence')
     dependsOn tasks.named('verifyQuestProgress')
+    dependsOn tasks.named('verifyQuestStreakProgress')
 }
 
 java {
