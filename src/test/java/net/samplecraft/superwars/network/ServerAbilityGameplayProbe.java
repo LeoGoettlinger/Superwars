@@ -281,10 +281,48 @@ public final class ServerAbilityGameplayProbe {
             "Every registered sub-ability tier must activate successfully with parent state and full Mana");
         require(universalTierCount == 20,
             "All five Universal Abilities must be activated and ticked at every upgrade tier");
+        verifyPlayerStatsDirtyFlush(server);
         SuperwarsMain.LOGGER.info(
             "[CI gameplay] All {} Quirk primaries were exercised at levels 1 and 10 ({} of {} activated), all {} of {} registered sub-ability tiers activated, and all {} Universal-Ability tiers activated and ticked without runtime exceptions.",
             primaryCount, primarySuccessCount, primaryAttemptCount, subAbilityTierSuccessCount,
             subAbilityTierAttemptCount, universalTierCount);
+    }
+
+    private static void verifyPlayerStatsDirtyFlush(MinecraftServer server) {
+        UUID playerId = UUID.randomUUID();
+        String uuid = playerId.toString();
+        net.samplecraft.superwars.stats.PlayerStatsManager.onMobKill(playerId);
+        net.samplecraft.superwars.stats.PlayerStatsManager.flushAll(server);
+        require(net.samplecraft.superwars.database.PlayerStatsTable.get(uuid).isEmpty(),
+            "A failed stat flush for a missing player row must not silently create or discard data");
+
+        net.samplecraft.superwars.database.PlayerStatsTable.ensureExists(uuid, "SuperwarsStatsProbe");
+        var before = net.samplecraft.superwars.database.PlayerStatsTable.get(uuid)
+            .orElseThrow(() -> new AssertionError("Stats probe row must exist before retrying dirty counters"));
+
+        net.samplecraft.superwars.stats.PlayerStatsManager.onQuirkAssigned(playerId);
+        net.samplecraft.superwars.stats.PlayerStatsManager.onDamageDealt(playerId, 2.5f);
+        net.samplecraft.superwars.stats.PlayerStatsManager.onDamageDealt(playerId, 0.04f);
+        net.samplecraft.superwars.stats.PlayerStatsManager.onDamageDealt(playerId, Float.NaN);
+        net.samplecraft.superwars.stats.PlayerStatsManager.onDamageDealt(playerId, -1f);
+        net.samplecraft.superwars.stats.PlayerStatsManager.flushAll(server);
+        // The tenths-of-a-heart remainder must survive one flush and combine with later damage.
+        net.samplecraft.superwars.stats.PlayerStatsManager.onDamageDealt(playerId, 0.06f);
+        net.samplecraft.superwars.stats.PlayerStatsManager.flushAll(server);
+
+        var after = net.samplecraft.superwars.database.PlayerStatsTable.get(uuid)
+            .orElseThrow(() -> new AssertionError("Stats probe row must remain readable after flushing"));
+        require(after.kills == before.kills + 1,
+            "Dirty player kill counters must persist exactly once: before=" + before.kills + ", after=" + after.kills);
+        require(after.quirkAssigns == before.quirkAssigns + 1,
+            "Dirty Quirk-assignment counters must persist exactly once");
+        require(after.totalDmg == before.totalDmg + 26,
+            "Dirty damage counters must preserve sub-tenth remainder and ignore malformed values: before="
+                + before.totalDmg + ", after=" + after.totalDmg);
+        require(after.peakDmg == Math.max(before.peakDmg, 2.5),
+            "Peak damage must persist as the largest raw heart amount: before="
+                + before.peakDmg + ", after=" + after.peakDmg);
+        SuperwarsMain.LOGGER.info("[CI gameplay] Player-stat dirty counters flushed and verified in the active database.");
     }
 
     private static LiveUniversalTargetFixture prepareLiveUniversalTargetFixture(

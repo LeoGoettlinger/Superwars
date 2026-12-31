@@ -215,29 +215,32 @@ public class PlayerStatsTable {
 
     // ── Increment helpers (atomic SQL increments) ─────────────────────────
 
-    public static void increment(String uuid, String column, long amount) {
+    public static boolean increment(String uuid, String column, long amount) {
         if (!isIncrementColumnAllowed(column)) {
             SuperwarsMain.LOGGER.warn("[DB] Rejected increment for unsupported player stats column: {}", column);
-            return;
+            return false;
         }
-        if (!SuperwarsDatabase.isReady() || amount == 0) return;
+        if (amount == 0) return true;
+        if (!SuperwarsDatabase.isReady()) return false;
         try (Connection conn = SuperwarsDatabase.get();
              PreparedStatement ps = conn.prepareStatement(
                 "UPDATE player_stats SET " + column + " = " + column + " + ? WHERE uuid = ?")) {
             ps.setLong(1, amount);
             ps.setString(2, uuid);
-            ps.executeUpdate();
+            return ps.executeUpdate() > 0;
         } catch (SQLException e) {
             SuperwarsMain.LOGGER.warn("[DB] Increment failed on {} for {}: {}", column, uuid, e.getMessage());
+            return false;
         }
     }
 
-    public static void updatePeak(String uuid, String column, double newValue) {
+    public static boolean updatePeak(String uuid, String column, double newValue) {
         if (!isPeakColumnAllowed(column)) {
             SuperwarsMain.LOGGER.warn("[DB] Rejected peak update for unsupported player stats column: {}", column);
-            return;
+            return false;
         }
-        if (!SuperwarsDatabase.isReady()) return;
+        if (!Double.isFinite(newValue) || newValue < 0) return false;
+        if (!SuperwarsDatabase.isReady()) return false;
         String maxExpression = SuperwarsDatabase.isSQLiteBackend()
             ? "MAX(" + column + ", ?)"
             : "GREATEST(" + column + ", ?)";
@@ -246,9 +249,17 @@ public class PlayerStatsTable {
                 "UPDATE player_stats SET " + column + " = " + maxExpression + " WHERE uuid = ?")) {
             ps.setDouble(1, newValue);
             ps.setString(2, uuid);
-            ps.executeUpdate();
+            if (ps.executeUpdate() > 0) return true;
+            try (PreparedStatement exists = conn.prepareStatement(
+                    "SELECT 1 FROM player_stats WHERE uuid = ?")) {
+                exists.setString(1, uuid);
+                try (ResultSet result = exists.executeQuery()) {
+                    return result.next();
+                }
+            }
         } catch (SQLException e) {
             SuperwarsMain.LOGGER.warn("[DB] Peak update failed on {} for {}: {}", column, uuid, e.getMessage());
+            return false;
         }
     }
 

@@ -60,6 +60,7 @@ public class PlayerStatsManager {
         int  mpEarnedIncrement   = 0;
         int  mpSpentIncrement    = 0;
         int  domainIncrement     = 0;
+        int  quirkAssignIncrement = 0;
     }
 
     private static DirtyStats dirty(UUID uuid) {
@@ -84,6 +85,7 @@ public class PlayerStatsManager {
     }
 
     public static void onDamageDealt(UUID uuid, float hearts) {
+        if (uuid == null || !Float.isFinite(hearts) || hearts <= 0) return;
         DirtyStats d = dirty(uuid);
         d.dmgIncrement += hearts;
         d.peakDmgThisTick = Math.max(d.peakDmgThisTick, hearts);
@@ -109,7 +111,7 @@ public class PlayerStatsManager {
     }
 
     public static void onQuirkAssigned(UUID uuid) {
-        PlayerStatsTable.increment(uuid.toString(), "quirk_assigns", 1);
+        dirty(uuid).quirkAssignIncrement++;
         ServerStatsTracker.recordQuirkAssign();
     }
 
@@ -124,40 +126,77 @@ public class PlayerStatsManager {
 
     /** Called every 1200 ticks (60 seconds). Flushes dirty stats to DB. */
     public static void flushAll(MinecraftServer server) {
-        DIRTY.forEach((uuid, d) -> flush(uuid, d, server));
-        DIRTY.clear();
+        // The game event hooks and ticker run on the server thread. Each field is cleared only
+        // after its own SQL update succeeds; unavailable/broken DB writes stay queued for retry.
+        DIRTY.forEach((uuid, d) -> {
+            if (flush(uuid, d, server) && isEmpty(d)) DIRTY.remove(uuid, d);
+        });
     }
 
-    private static void flush(UUID uuid, DirtyStats d, MinecraftServer server) {
-        if (!SuperwarsDatabase.isReady()) return;
+    private static boolean flush(UUID uuid, DirtyStats d, MinecraftServer server) {
+        if (!SuperwarsDatabase.isReady()) return false;
 
-        // Batch increment queries
-        if (d.playtimeIncrementS > 0)
-            PlayerStatsTable.increment(uuid.toString(), "playtime_s", d.playtimeIncrementS);
-        if (d.abilityUseIncrement > 0)
-            PlayerStatsTable.increment(uuid.toString(), "ability_uses", d.abilityUseIncrement);
-        if (d.killIncrement > 0)
-            PlayerStatsTable.increment(uuid.toString(), "kills", d.killIncrement);
-        if (d.bossKillIncrement > 0)
-            PlayerStatsTable.increment(uuid.toString(), "boss_kills", d.bossKillIncrement);
-        if (d.dmgIncrement > 0)
-            PlayerStatsTable.increment(uuid.toString(), "total_dmg", (long)(d.dmgIncrement * 10));
-        if (d.peakDmgThisTick > 0)
-            PlayerStatsTable.updatePeak(uuid.toString(), "peak_dmg", d.peakDmgThisTick);
-        if (d.questIncrement > 0)
-            PlayerStatsTable.increment(uuid.toString(), "quests_done", d.questIncrement);
-        if (d.mpEarnedIncrement > 0)
-            PlayerStatsTable.increment(uuid.toString(), "mp_earned", d.mpEarnedIncrement);
-        if (d.mpSpentIncrement > 0)
-            PlayerStatsTable.increment(uuid.toString(), "mp_spent", d.mpSpentIncrement);
-        if (d.domainIncrement > 0)
-            PlayerStatsTable.increment(uuid.toString(), "domains_used", d.domainIncrement);
+        String playerId = uuid.toString();
+        if (d.playtimeIncrementS > 0) {
+            if (!PlayerStatsTable.increment(playerId, "playtime_s", d.playtimeIncrementS)) return false;
+            d.playtimeIncrementS = 0;
+        }
+        if (d.abilityUseIncrement > 0) {
+            if (!PlayerStatsTable.increment(playerId, "ability_uses", d.abilityUseIncrement)) return false;
+            d.abilityUseIncrement = 0;
+        }
+        if (d.killIncrement > 0) {
+            if (!PlayerStatsTable.increment(playerId, "kills", d.killIncrement)) return false;
+            d.killIncrement = 0;
+        }
+        if (d.bossKillIncrement > 0) {
+            if (!PlayerStatsTable.increment(playerId, "boss_kills", d.bossKillIncrement)) return false;
+            d.bossKillIncrement = 0;
+        }
+        if (d.dmgIncrement > 0) {
+            long damageTenths = (long) Math.floor(d.dmgIncrement * 10.0 + 1.0e-7);
+            if (damageTenths > 0) {
+                if (!PlayerStatsTable.increment(playerId, "total_dmg", damageTenths)) return false;
+                d.dmgIncrement -= damageTenths / 10.0;
+                if (Math.abs(d.dmgIncrement) < 1.0e-7) d.dmgIncrement = 0;
+            }
+        }
+        if (d.peakDmgThisTick > 0) {
+            if (!PlayerStatsTable.updatePeak(playerId, "peak_dmg", d.peakDmgThisTick)) return false;
+            d.peakDmgThisTick = 0;
+        }
+        if (d.questIncrement > 0) {
+            if (!PlayerStatsTable.increment(playerId, "quests_done", d.questIncrement)) return false;
+            d.questIncrement = 0;
+        }
+        if (d.mpEarnedIncrement > 0) {
+            if (!PlayerStatsTable.increment(playerId, "mp_earned", d.mpEarnedIncrement)) return false;
+            d.mpEarnedIncrement = 0;
+        }
+        if (d.mpSpentIncrement > 0) {
+            if (!PlayerStatsTable.increment(playerId, "mp_spent", d.mpSpentIncrement)) return false;
+            d.mpSpentIncrement = 0;
+        }
+        if (d.domainIncrement > 0) {
+            if (!PlayerStatsTable.increment(playerId, "domains_used", d.domainIncrement)) return false;
+            d.domainIncrement = 0;
+        }
+        if (d.quirkAssignIncrement > 0) {
+            if (!PlayerStatsTable.increment(playerId, "quirk_assigns", d.quirkAssignIncrement)) return false;
+            d.quirkAssignIncrement = 0;
+        }
 
         // Sync live data (Quirk, Mana, MP) from components
         ServerPlayer player = server.getPlayerList().getPlayer(uuid);
-        if (player != null) {
-            syncLiveData(player);
-        }
+        if (player != null) syncLiveData(player);
+        return true;
+    }
+
+    private static boolean isEmpty(DirtyStats d) {
+        return d.playtimeIncrementS == 0 && d.abilityUseIncrement == 0 && d.killIncrement == 0
+            && d.bossKillIncrement == 0 && d.dmgIncrement == 0 && d.peakDmgThisTick == 0
+            && d.questIncrement == 0 && d.mpEarnedIncrement == 0 && d.mpSpentIncrement == 0
+            && d.domainIncrement == 0 && d.quirkAssignIncrement == 0;
     }
 
     /** Sync dynamic fields (quirk, level, MP, mana) that change frequently. */
@@ -218,14 +257,21 @@ public class PlayerStatsManager {
         PlayerStatsTable.ensureExists(uuid, player.getName().getString());
     }
 
-    /** Clear dirty buffer (called on server stop). */
-    public static void clearDirtyBuffer() { DIRTY.clear(); }
+    /** Clear world-scoped dirty state after shutdown persistence has been attempted. */
+    public static void clearDirtyBuffer() {
+        if (!DIRTY.isEmpty()) {
+            SuperwarsMain.LOGGER.warn(
+                "[DB] Clearing {} player stat buffer(s) with unflushed values after shutdown; the database was unavailable or rejected writes.",
+                DIRTY.size());
+        }
+        DIRTY.clear();
+    }
 
     /** Called on player disconnect — final flush. */
     public static void onPlayerLeave(ServerPlayer player, MinecraftServer server) {
         UUID uuid = player.getUUID();
-        DirtyStats d = DIRTY.remove(uuid);
-        if (d != null) flush(uuid, d, server);
+        DirtyStats d = DIRTY.get(uuid);
+        if (d != null && flush(uuid, d, server) && isEmpty(d)) DIRTY.remove(uuid, d);
         syncLiveData(player);
     }
 }
