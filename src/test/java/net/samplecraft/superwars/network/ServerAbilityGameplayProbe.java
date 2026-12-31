@@ -322,7 +322,15 @@ public final class ServerAbilityGameplayProbe {
         require(after.peakDmg == Math.max(before.peakDmg, 2.5),
             "Peak damage must persist as the largest raw heart amount: before="
                 + before.peakDmg + ", after=" + after.peakDmg);
-        SuperwarsMain.LOGGER.info("[CI gameplay] Player-stat dirty counters flushed and verified in the active database.");
+        try (java.sql.Connection connection = net.samplecraft.superwars.database.SuperwarsDatabase.get();
+             java.sql.PreparedStatement delete = connection.prepareStatement(
+                 "DELETE FROM player_stats WHERE uuid = ?")) {
+            delete.setString(1, uuid);
+            require(delete.executeUpdate() == 1, "The temporary stats probe row must be cleaned up");
+        } catch (java.sql.SQLException e) {
+            throw new AssertionError("Could not remove the temporary player-stats probe row", e);
+        }
+        SuperwarsMain.LOGGER.info("[CI gameplay] Player-stat dirty counters flushed, retried, and verified in the active database.");
     }
 
     private static LiveUniversalTargetFixture prepareLiveUniversalTargetFixture(
