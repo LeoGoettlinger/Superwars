@@ -48,9 +48,12 @@ public class HomingQuirk extends Quirk {
         if(!checkCooldown(player,component))return false;int lv=component.getQuirkLevel();if(!checkAndConsumeMana(player,lv))return false;
         ServerLevel w=(ServerLevel)player.level();double range=60+lv*9;
         var t=CombatUtil.getLookedAtEntity(player,range);
-        if(t==null)CombatUtil.getEntitiesInRadius(w,player.position(),range,player).stream().findFirst().ifPresent(e->{
-            CombatUtil.dealDamage(e,player,getScaledDamage(lv));
-            ParticleUtil.beam(w,player.getEyePosition(),e.position().add(0,1,0),0.4,ParticleUtil.dust(1f,1f,0.5f,1.2f));});
+        if(t==null)CombatUtil.getEntitiesInRadius(w,player.position(),range,player).stream()
+            .filter(LivingEntity::isAlive)
+            .min(Comparator.comparingDouble(e->e.distanceToSqr(player.position())))
+            .ifPresent(e->{
+                CombatUtil.dealDamage(e,player,getScaledDamage(lv));
+                ParticleUtil.beam(w,player.getEyePosition(),e.position().add(0,1,0),0.4,ParticleUtil.dust(1f,1f,0.5f,1.2f));});
         else{CombatUtil.dealDamage(t,player,getScaledDamage(lv));
             ParticleUtil.beam(w,player.getEyePosition(),t.position().add(0,1,0),0.4,ParticleUtil.dust(1f,1f,0.5f,1.5f));SoundUtil.homingHit(w,t.position());}
         SoundUtil.homingShot(player);setCooldown(component,lv);return true;}

@@ -692,7 +692,10 @@ public final class ServerAbilityGameplayProbe {
         require(fixture.homing().activate(player, fixture.component(), 1_200),
             "Homing primary should activate while a durable target is inside its attack range");
         require(target.getHealth() < healthBefore,
-            "Homing primary must damage a nearby target using its sight-line or radius fallback");
+            "Homing primary must damage a nearby target using its sight-line or radius fallback: before="
+                + healthBefore + ", after=" + target.getHealth() + ", lookedAt="
+                + CombatUtil.getLookedAtEntity(player, 150) + ", nearby="
+                + candidates.stream().map(entity -> entity.getType() + "@" + entity.position()).toList());
         require(fixture.mana().getCurrentMana() < manaBefore
                 && fixture.component().getCooldownTicks("primary") > 0,
             "A target-damaging Homing primary must spend Mana and start its cooldown");
