@@ -88,6 +88,17 @@ public final class DuelStatsSelfTest {
                 && leaderboard.getLast().getKey().equals(casualLoser),
             "Leaderboard ordering must remain correct at integer ELO extremes");
 
+        DuelStats.PlayerDuelStats rankProbe = new DuelStats.PlayerDuelStats();
+        int[] rankThresholds = {999, 1000, 1200, 1400, 1700, 2000};
+        String[] expectedRanks = {
+            "§8§lBRONZE", "§7§lSILVER", "§a§lGOLD", "§b§lPLATINUM", "§d§lDIAMOND", "§6§lLEGEND"
+        };
+        for (int i = 0; i < rankThresholds.length; i++) {
+            rankProbe.elo = rankThresholds[i];
+            require(rankProbe.rank().equals(expectedRanks[i]),
+                "Rank name should match ELO threshold " + rankThresholds[i]);
+        }
+
         casualWinStats.wins = Integer.MAX_VALUE;
         casualWinStats.losses = Integer.MAX_VALUE;
         casualWinStats.draws = Integer.MAX_VALUE;
@@ -107,6 +118,9 @@ public final class DuelStatsSelfTest {
                 && casualWinStats.totalMpWon == Integer.MAX_VALUE
                 && casualWinStats.totalDamage == Float.MAX_VALUE,
             "Streak, MP, and damage totals must saturate safely");
+        require(Math.abs(casualWinStats.winRate() - (100f / 3f)) < 0.01f
+                && casualWinStats.formatSummary("OverflowProbe").contains("33% win rate"),
+            "Win rate must use the unsaturated 64-bit duel total rather than the displayed int total");
 
         DuelStats.PlayerDuelStats boundedWinner = DuelStats.get(rankedWinner);
         DuelStats.PlayerDuelStats boundedLoser = DuelStats.get(rankedLoser);

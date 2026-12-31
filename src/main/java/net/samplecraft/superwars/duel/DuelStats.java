@@ -63,11 +63,15 @@ public class DuelStats {
         public int bestStreak    = 0;
         public final Deque<HistoryEntry> history = new ArrayDeque<>();
 
-        public int totalDuels()  {
-            return (int) Math.min(Integer.MAX_VALUE,
-                Math.max(0L, (long) wins) + Math.max(0L, (long) losses) + Math.max(0L, (long) draws));
+        public int totalDuels()  { return (int) Math.min(Integer.MAX_VALUE, totalDuelsLong()); }
+        public float winRate()   {
+            long total = totalDuelsLong();
+            return total == 0 ? 0f : (float) (100.0 * Math.max(0L, (long) wins) / total);
         }
-        public float winRate()   { return totalDuels() == 0 ? 0f : 100f * wins / totalDuels(); }
+
+        private long totalDuelsLong() {
+            return Math.max(0L, (long) wins) + Math.max(0L, (long) losses) + Math.max(0L, (long) draws);
+        }
         public String rank()     { return eloToRank(elo); }
 
         public String formatSummary(String playerName) {
