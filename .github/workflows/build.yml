@@ -250,12 +250,12 @@ jobs:
             printf '%s\n' \
               "## Superwars $GITHUB_REF_NAME for Minecraft 26.3" \
               "" \
-              "Security and reliability update for Minecraft 26.3 / Fabric Loader 0.20.1." \
+              "Gameplay and reliability update for Minecraft 26.3 / Fabric Loader 0.20.1." \
               "" \
-              "- Validate network payload sizes, encodings, and trailing bytes; throttle expensive per-player requests." \
-              "- Measure charge duration on the server and enforce sub-ability cooldowns and upgrade/Universal Ability permissions." \
-              "- Make ability upgrade tiers fail safely when configuration entries are sparse." \
-              "- Expand automated verification across packaged runtime dependencies, server startup, SQLite persistence/fallback, MySQL and MariaDB with Redis, and client initialization." \
+              "- Preserve duel mode and wager through acceptance; expire pending challenges, prevent participant conflicts, and clean up on disconnect." \
+              "- Restrict ELO changes to ranked duels and harden duel damage, statistics bounds, persistence recovery, and recent-history limits." \
+              "- Harden quest progress/streaks, mana and upgrade boundaries, and persistence retry behavior." \
+              "- Expand automated verification across duel lifecycle/statistics, gameplay probes, packaged runtime dependencies, SQLite, MySQL/MariaDB with Redis, server startup, and client initialization." \
               "" \
               "The release JAR was built by GitHub Actions from this tag after the full CI suite passed: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
               > release-notes.md
