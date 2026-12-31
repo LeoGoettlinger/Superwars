@@ -22,6 +22,8 @@ import net.samplecraft.superwars.SuperwarsMain;
 import net.samplecraft.superwars.ability.universal.UniversalAbility;
 import net.samplecraft.superwars.component.ManaComponent;
 import net.samplecraft.superwars.component.QuirkComponent;
+import net.samplecraft.superwars.config.ConfigManager;
+import net.samplecraft.superwars.config.ManaConfig;
 import net.samplecraft.superwars.entity.ShadowCloneEntity;
 import net.samplecraft.superwars.quirk.base.Quirk;
 import net.samplecraft.superwars.quirk.base.SubAbility;
@@ -915,6 +917,7 @@ public final class ServerAbilityGameplayProbe {
                 && Float.isFinite(mana.getEfficiencyModifier())
                 && mana.getEfficiencyModifier() <= 0.99f,
             "Oversized Mana upgrade levels must clamp to their supported tiers and safe values");
+        verifyMalformedManaUpgradeArrays(mana);
         // Return the fixture to its expected baseline upgrades before ability cost assertions.
         mana.applyPoolUpgrade(5);
         mana.applyRegenUpgrade(0);
@@ -943,6 +946,40 @@ public final class ServerAbilityGameplayProbe {
             "Restoring above 100 percent must clamp to the configured pool maximum");
         mana.restoreFull();
         return mana;
+    }
+
+    private static void verifyMalformedManaUpgradeArrays(ManaComponent mana) {
+        ManaConfig config = ConfigManager.getMana();
+        require(config != null, "The gameplay probe must have loaded Mana configuration");
+        float[] originalPool = config.poolUpgradeMaxMana;
+        float[] originalRegen = config.regenUpgradePerSecond;
+        float[] originalEfficiency = config.efficiencyUpgradeReduction;
+        try {
+            config.poolUpgradeMaxMana = new float[]{Float.NaN};
+            config.regenUpgradePerSecond = new float[]{Float.POSITIVE_INFINITY};
+            config.efficiencyUpgradeReduction = new float[]{Float.NaN};
+            mana.applyPoolUpgrade(0);
+            mana.applyRegenUpgrade(0);
+            mana.applyEfficiencyUpgrade(0);
+            require(mana.getMaxMana() == 100f && mana.getRegenPerSecond() == 2f
+                    && mana.getEfficiencyModifier() == 0f,
+                "Non-finite upgrade configuration values must fall back to safe tier defaults");
+
+            config.poolUpgradeMaxMana = new float[0];
+            config.regenUpgradePerSecond = null;
+            config.efficiencyUpgradeReduction = new float[0];
+            mana.applyPoolUpgrade(Integer.MAX_VALUE);
+            mana.applyRegenUpgrade(Integer.MAX_VALUE);
+            mana.applyEfficiencyUpgrade(Integer.MAX_VALUE);
+            require(mana.getPoolLevel() == 5 && mana.getMaxMana() == 300f
+                    && mana.getRegenLevel() == 3 && mana.getRegenPerSecond() == 6f
+                    && mana.getEfficiencyLevel() == 3 && mana.getEfficiencyModifier() == 0.26f,
+                "Missing upgrade arrays must use complete defaults and retain bounded maximum tiers");
+        } finally {
+            config.poolUpgradeMaxMana = originalPool;
+            config.regenUpgradePerSecond = originalRegen;
+            config.efficiencyUpgradeReduction = originalEfficiency;
+        }
     }
 
     private static void cleanupNearbyEntities(ServerLevel world, ServerPlayer player) {
