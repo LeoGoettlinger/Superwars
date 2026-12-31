@@ -268,6 +268,7 @@ public class DuelStats {
                         s.history.addLast(new HistoryEntry(
                             e.getString("opp").orElse(""), e.getString("result").orElse(""),
                             e.getInt("mp").orElse(0), e.getLong("ts").orElse(0L)));
+                        while (s.history.size() > 10) s.history.removeFirst();
                     }
                     STATS.put(uuid, s);
                 } catch (RuntimeException malformedPlayer) {

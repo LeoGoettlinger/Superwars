@@ -10,7 +10,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.UUID;
 
-/** Dependency-free regression checks for duel result accounting and ranked-only ELO. */
+/** Regression checks for duel result accounting, ELO bounds, and persisted stats. */
 public final class DuelStatsSelfTest {
     private DuelStatsSelfTest() {}
 
@@ -149,12 +149,14 @@ public final class DuelStatsSelfTest {
             corruptStats.putInt("winStreak", -4);
             corruptStats.putInt("bestStreak", 3);
             ListTag history = new ListTag();
-            CompoundTag entry = new CompoundTag();
-            entry.putString("opp", "Opponent");
-            entry.putString("result", "WIN");
-            entry.putInt("mp", 5);
-            entry.putLong("ts", 123L);
-            history.add(entry);
+            for (int i = 0; i < 12; i++) {
+                CompoundTag entry = new CompoundTag();
+                entry.putString("opp", "Opponent" + i);
+                entry.putString("result", "WIN");
+                entry.putInt("mp", 5);
+                entry.putLong("ts", 123L + i);
+                history.add(entry);
+            }
             corruptStats.put("history", history);
             players.add(corruptStats);
             root.put("players", players);
@@ -168,8 +170,10 @@ public final class DuelStatsSelfTest {
                     && sanitized.elo == 10_000 && sanitized.totalMpWon == 0
                     && sanitized.totalMpLost == 0 && sanitized.peakDamage == 0f
                     && sanitized.totalDamage == 0f && sanitized.winStreak == 0
-                    && sanitized.bestStreak == 3 && sanitized.history.size() == 1,
-                "Malformed player rows must be skipped and corrupt stored values sanitized");
+                    && sanitized.bestStreak == 3 && sanitized.history.size() == 10
+                    && sanitized.history.getFirst().opponentName().equals("Opponent2")
+                    && sanitized.history.getLast().opponentName().equals("Opponent11"),
+                "Malformed rows must be skipped, corrupt values sanitized, and loaded history capped to the newest ten");
         } finally {
             DuelStats.clearAllState();
             Files.deleteIfExists(dataFile);
