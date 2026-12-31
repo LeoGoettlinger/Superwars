@@ -905,6 +905,20 @@ public final class ServerAbilityGameplayProbe {
             require(!mana.consumeRaw(invalidCost) && mana.getCurrentMana() == startingMana,
                 "Raw Mana consumption must reject invalid costs without changing the pool");
         }
+        for (float invalidPercent : new float[]{Float.NaN,
+                Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY}) {
+            mana.restoreToPercent(invalidPercent);
+            require(Float.isFinite(mana.getCurrentMana()) && mana.getCurrentMana() == 0f,
+                "Restoring Mana from a non-finite percentage must not poison the pool");
+            mana.restoreFull();
+        }
+        mana.restoreToPercent(-1f);
+        require(mana.getCurrentMana() == 0f,
+            "Restoring with a negative percentage must clamp to an empty pool");
+        mana.restoreToPercent(2f);
+        require(mana.getCurrentMana() == mana.getMaxMana(),
+            "Restoring above 100 percent must clamp to the configured pool maximum");
+        mana.restoreFull();
         return mana;
     }
 

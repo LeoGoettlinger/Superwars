@@ -129,6 +129,11 @@ public class ManaComponent {
     }
 
     public void restoreToPercent(float pct) {
+        if (!Float.isFinite(pct)) {
+            currentMana = 0f;
+            lockedOut = false;
+            return;
+        }
         currentMana = maxMana * Math.min(1f, Math.max(0f, pct));
         lockedOut   = false;
     }
