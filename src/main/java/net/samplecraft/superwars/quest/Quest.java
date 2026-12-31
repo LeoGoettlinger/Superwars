@@ -46,18 +46,18 @@ public class Quest {
         this.description = description;
         this.type = type;
         this.category = category;
-        this.target = target;
+        this.target = Math.max(1, target);
         this.progress = 0;
-        this.rewardMp = rewardMp;
+        this.rewardMp = Math.max(0, rewardMp);
         this.weekly = weekly;
         this.complete = false;
     }
 
     /** Increment progress. Returns true if this completion tipped the quest to complete. */
     public boolean addProgress(int amount) {
-        if (complete) return false;
-        progress = Math.min(target, progress + amount);
-        if (progress >= target && !complete) {
+        if (complete || amount <= 0) return false;
+        progress = (int) Math.min((long) target, (long) progress + amount);
+        if (progress >= target) {
             complete = true;
             return true;
         }
@@ -77,7 +77,18 @@ public class Quest {
 
     public float getProgressPercent() { return target > 0 ? (float)progress / target : 0; }
 
-    // For serialization
-    public void setProgress(int p)  { this.progress = p; }
-    public void setComplete(boolean c) { this.complete = c; }
+    // For serialization; keep persisted state within the same invariants as live progress.
+    public void setProgress(int p) {
+        if (complete) {
+            progress = target;
+            return;
+        }
+        progress = Math.max(0, Math.min(target, p));
+        if (progress >= target) complete = true;
+    }
+
+    public void setComplete(boolean c) {
+        complete = c || progress >= target;
+        if (complete) progress = target;
+    }
 }

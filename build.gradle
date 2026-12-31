@@ -141,6 +141,14 @@ tasks.register('verifyComponentPersistence', JavaExec) {
     mainClass = 'net.samplecraft.superwars.component.ComponentPersistenceSelfTest'
 }
 
+tasks.register('verifyQuestProgress', JavaExec) {
+    group = 'verification'
+    description = 'Checks quest progress bounds, overflow safety, and restored-state consistency.'
+    dependsOn tasks.named('testClasses')
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'net.samplecraft.superwars.quest.QuestProgressSelfTest'
+}
+
 tasks.matching { it.name == 'runServer' }.configureEach {
     dependsOn tasks.named('testClasses')
     classpath += sourceSets.test.output
@@ -154,6 +162,7 @@ tasks.named('check') {
     dependsOn tasks.named('verifyConfigurationValidation')
     dependsOn tasks.named('verifyVanillaPermissionRules')
     dependsOn tasks.named('verifyComponentPersistence')
+    dependsOn tasks.named('verifyQuestProgress')
 }
 
 java {
