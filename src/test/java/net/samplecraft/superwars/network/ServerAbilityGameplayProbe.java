@@ -897,6 +897,25 @@ public final class ServerAbilityGameplayProbe {
         ManaComponent mana = ManaComponent.get(player);
         mana.applyPoolUpgrade(5);
         mana.restoreFull();
+        mana.applyPoolUpgrade(-1);
+        mana.applyRegenUpgrade(-1);
+        mana.applyEfficiencyUpgrade(-1);
+        require(mana.getPoolLevel() == 0 && mana.getRegenLevel() == 0
+                && mana.getEfficiencyLevel() == 0
+                && Float.isFinite(mana.getMaxMana()) && Float.isFinite(mana.getRegenPerSecond())
+                && Float.isFinite(mana.getEfficiencyModifier())
+                && mana.getCurrentMana() <= mana.getMaxMana(),
+            "Negative Mana upgrade levels must clamp to safe tier zero without exceeding the pool");
+        mana.applyPoolUpgrade(Integer.MAX_VALUE);
+        mana.applyRegenUpgrade(Integer.MAX_VALUE);
+        mana.applyEfficiencyUpgrade(Integer.MAX_VALUE);
+        require(mana.getPoolLevel() <= 5 && mana.getRegenLevel() <= 3
+                && mana.getEfficiencyLevel() <= 3
+                && Float.isFinite(mana.getMaxMana()) && Float.isFinite(mana.getRegenPerSecond())
+                && Float.isFinite(mana.getEfficiencyModifier())
+                && mana.getEfficiencyModifier() <= 0.99f,
+            "Oversized Mana upgrade levels must clamp to their supported tiers and safe values");
+        mana.restoreFull();
         float startingMana = mana.getCurrentMana();
         for (float invalidCost : new float[]{-1f, Float.NaN,
                 Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY}) {

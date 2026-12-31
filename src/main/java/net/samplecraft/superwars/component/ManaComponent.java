@@ -142,24 +142,48 @@ public class ManaComponent {
 
     // ── Upgrade methods ───────────────────────────────────────────────────
     public void applyPoolUpgrade(int level) {
-        this.poolLevel = level;
         ManaConfig cfg = ConfigManager.getMana();
-        float[] vals = cfg != null ? cfg.poolUpgradeMaxMana : new float[]{100,125,150,200,250,300};
-        this.maxMana = level < vals.length ? vals[level] : vals[vals.length-1];
+        float[] defaults = {100f, 125f, 150f, 200f, 250f, 300f};
+        float[] vals = cfg != null && cfg.poolUpgradeMaxMana != null && cfg.poolUpgradeMaxMana.length > 0
+            ? cfg.poolUpgradeMaxMana : defaults;
+        int appliedLevel = clampUpgradeIndex(level, vals.length, 5);
+        float value = vals[appliedLevel];
+        if (!Float.isFinite(value) || value < 10f || value > 10_000f)
+            value = defaults[Math.min(appliedLevel, defaults.length - 1)];
+        this.poolLevel = appliedLevel;
+        this.maxMana = value;
+        this.currentMana = Float.isFinite(currentMana) ? Math.max(0f, Math.min(currentMana, maxMana)) : 0f;
     }
 
     public void applyRegenUpgrade(int level) {
-        this.regenLevel = level;
         ManaConfig cfg = ConfigManager.getMana();
-        float[] vals = cfg != null ? cfg.regenUpgradePerSecond : new float[]{2,3,4,6};
-        this.regenPerSecond = level < vals.length ? vals[level] : vals[vals.length-1];
+        float[] defaults = {2f, 3f, 4f, 6f};
+        float[] vals = cfg != null && cfg.regenUpgradePerSecond != null && cfg.regenUpgradePerSecond.length > 0
+            ? cfg.regenUpgradePerSecond : defaults;
+        int appliedLevel = clampUpgradeIndex(level, vals.length, 3);
+        float value = vals[appliedLevel];
+        if (!Float.isFinite(value) || value < 0f || value > 100f)
+            value = defaults[Math.min(appliedLevel, defaults.length - 1)];
+        this.regenLevel = appliedLevel;
+        this.regenPerSecond = value;
     }
 
     public void applyEfficiencyUpgrade(int level) {
-        this.efficiencyLevel = level;
         ManaConfig cfg = ConfigManager.getMana();
-        float[] vals = cfg != null ? cfg.efficiencyUpgradeReduction : new float[]{0f,0.08f,0.16f,0.26f};
-        this.efficiencyModifier = level < vals.length ? vals[level] : vals[vals.length-1];
+        float[] defaults = {0f, 0.08f, 0.16f, 0.26f};
+        float[] vals = cfg != null && cfg.efficiencyUpgradeReduction != null
+                && cfg.efficiencyUpgradeReduction.length > 0
+            ? cfg.efficiencyUpgradeReduction : defaults;
+        int appliedLevel = clampUpgradeIndex(level, vals.length, 3);
+        float value = vals[appliedLevel];
+        if (!Float.isFinite(value) || value < 0f || value > 0.99f)
+            value = defaults[Math.min(appliedLevel, defaults.length - 1)];
+        this.efficiencyLevel = appliedLevel;
+        this.efficiencyModifier = value;
+    }
+
+    private static int clampUpgradeIndex(int level, int valueCount, int supportedMaximum) {
+        return Math.max(0, Math.min(level, Math.min(valueCount - 1, supportedMaximum)));
     }
 
     // ── Getters ───────────────────────────────────────────────────────────
