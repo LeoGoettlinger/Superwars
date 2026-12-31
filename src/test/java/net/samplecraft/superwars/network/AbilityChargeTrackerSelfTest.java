@@ -73,6 +73,9 @@ public final class AbilityChargeTrackerSelfTest {
         require(limiter.tryAcquire(first, 1_000), "First stats request should be allowed");
         require(!limiter.tryAcquire(first, 1_499), "Repeated stats requests inside the cooldown must be rejected");
         require(limiter.tryAcquire(first, 1_500), "Stats request should be allowed when the cooldown expires");
+        require(!limiter.tryAcquire(first, 1_400)
+                && !limiter.tryAcquire(first, 1_501),
+            "Out-of-order timestamps must not bypass the cooldown or move its accepted-time marker backward");
         require(limiter.tryAcquire(second, 1_001), "Request cooldowns must be isolated by player");
         limiter.clear(first);
         require(limiter.tryAcquire(first, 1_501), "Disconnect cleanup must clear request cooldown state");

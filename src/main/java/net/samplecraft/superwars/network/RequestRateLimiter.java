@@ -19,7 +19,7 @@ public final class RequestRateLimiter {
         Long previous = lastAcceptedNanos.get(playerId);
         if (previous != null) {
             long elapsed = nowNanos - previous;
-            if (elapsed >= 0 && elapsed < intervalNanos) return false;
+            if (elapsed < 0 || elapsed < intervalNanos) return false;
         }
         lastAcceptedNanos.put(playerId, nowNanos);
         return true;
