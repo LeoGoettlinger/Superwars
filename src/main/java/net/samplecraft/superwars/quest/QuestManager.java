@@ -170,8 +170,7 @@ public class QuestManager {
         List<Quest> quests = PLAYER_QUESTS.get(player.getUUID());
         if (quests == null) return;
 
-        boolean allDailyDone = quests.stream().filter(q -> !q.isWeekly()).allMatch(Quest::isComplete);
-        if (!allDailyDone) return;
+        if (!QuestStreakProgress.allDailyQuestsComplete(quests)) return;
 
         LocalDate today = LocalDate.now(ZoneOffset.UTC);
         LocalDate last = LAST_STREAK_DATE.get(player.getUUID());

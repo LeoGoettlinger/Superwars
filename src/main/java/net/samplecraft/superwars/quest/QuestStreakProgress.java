@@ -19,4 +19,14 @@ final class QuestStreakProgress {
             : 1;
         return new Advance(nextStreak, true);
     }
+
+    static boolean allDailyQuestsComplete(Iterable<Quest> quests) {
+        boolean foundDailyQuest = false;
+        for (Quest quest : quests) {
+            if (quest.isWeekly()) continue;
+            foundDailyQuest = true;
+            if (!quest.isComplete()) return false;
+        }
+        return foundDailyQuest;
+    }
 }

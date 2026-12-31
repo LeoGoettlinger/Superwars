@@ -23,7 +23,28 @@ public final class QuestStreakProgressSelfTest {
         check(QuestStreakProgress.advance(Integer.MAX_VALUE, today.minusDays(1), today),
             Integer.MAX_VALUE, true, "Streak increments must not overflow");
 
-        System.out.println("PASS: daily streaks advance once per day, reset after gaps, and recover from malformed state");
+        Quest dailyIncomplete = newQuest(false, false);
+        Quest dailyComplete = newQuest(false, true);
+        Quest weeklyIncomplete = newQuest(true, false);
+        require(!QuestStreakProgress.allDailyQuestsComplete(java.util.List.of()),
+            "An empty quest list must not count as completing all daily quests");
+        require(!QuestStreakProgress.allDailyQuestsComplete(java.util.List.of(weeklyIncomplete)),
+            "A weekly-only quest list must not award a daily streak");
+        require(!QuestStreakProgress.allDailyQuestsComplete(java.util.List.of(dailyIncomplete)),
+            "Every assigned daily quest must be completed for a streak day");
+        require(QuestStreakProgress.allDailyQuestsComplete(java.util.List.of(dailyComplete, weeklyIncomplete)),
+            "Completed daily quests should count regardless of incomplete weekly quests");
+
+        System.out.println("PASS: streak transitions and daily-completion eligibility handle gaps, malformed state, and weekly-only lists");
+    }
+
+    private static Quest newQuest(boolean weekly, boolean complete) {
+        Quest quest = new Quest("streak_test", "Quest", "Test quest", Quest.Type.TRAVEL_BLOCKS,
+            Quest.Category.EXPLORATION, 1, 1, weekly);
+        if (complete) {
+            quest.addProgress(1);
+        }
+        return quest;
     }
 
     private static void check(QuestStreakProgress.Advance result, int expectedStreak,
