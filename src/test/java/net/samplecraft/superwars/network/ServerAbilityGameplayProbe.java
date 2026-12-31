@@ -924,8 +924,27 @@ public final class ServerAbilityGameplayProbe {
         mana.applyEfficiencyUpgrade(0);
         mana.restoreFull();
         float startingMana = mana.getCurrentMana();
+        float efficiency = mana.getEfficiencyModifier();
+        float regularCost = 5f;
+        require(mana.consume(regularCost)
+                && Math.abs(mana.getCurrentMana() - (startingMana - regularCost * (1f - efficiency))) < 0.0001f,
+            "Regular Mana consumption must subtract the configured efficiency-adjusted cost");
+        mana.restoreFull();
+        float beforeRawCost = mana.getCurrentMana();
+        require(mana.consumeRaw(regularCost) && mana.getCurrentMana() == beforeRawCost - regularCost,
+            "Raw Mana consumption must subtract the exact requested amount");
+        mana.restoreFull();
+        float beforeZeroCost = mana.getCurrentMana();
+        require(mana.consume(0f) && mana.getCurrentMana() == beforeZeroCost
+                && mana.consumeRaw(0f) && mana.getCurrentMana() == beforeZeroCost,
+            "Zero-cost consumption must succeed without changing the Mana pool");
+        mana.restoreToPercent(0f);
+        require(!mana.consume(1f) && mana.getCurrentMana() == 0f
+                && !mana.consumeRaw(1f) && mana.getCurrentMana() == 0f,
+            "Unaffordable regular and raw costs must fail without making Mana negative");
+        mana.restoreFull();
         for (float invalidCost : new float[]{-1f, Float.NaN,
-                Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY}) {
+                Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY, Float.MAX_VALUE}) {
             require(!mana.consume(invalidCost) && mana.getCurrentMana() == startingMana,
                 "Regular Mana consumption must reject invalid costs without changing the pool");
             require(!mana.consumeRaw(invalidCost) && mana.getCurrentMana() == startingMana,
