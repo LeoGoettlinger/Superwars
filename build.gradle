@@ -157,6 +157,22 @@ tasks.register('verifyQuestStreakProgress', JavaExec) {
     mainClass = 'net.samplecraft.superwars.quest.QuestStreakProgressSelfTest'
 }
 
+tasks.register('verifyDuelChallenges', JavaExec) {
+    group = 'verification'
+    description = 'Checks pending duel challenge mode/stake preservation, expiry, exclusivity, and cleanup.'
+    dependsOn tasks.named('testClasses')
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'net.samplecraft.superwars.duel.DuelChallengeTrackerSelfTest'
+}
+
+tasks.register('verifyDuelStats', JavaExec) {
+    group = 'verification'
+    description = 'Checks duel result accounting, ranked-only ELO, damage bounds, and leaderboard limits.'
+    dependsOn tasks.named('testClasses')
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'net.samplecraft.superwars.duel.DuelStatsSelfTest'
+}
+
 tasks.matching { it.name == 'runServer' }.configureEach {
     dependsOn tasks.named('testClasses')
     classpath += sourceSets.test.output
@@ -172,6 +188,8 @@ tasks.named('check') {
     dependsOn tasks.named('verifyComponentPersistence')
     dependsOn tasks.named('verifyQuestProgress')
     dependsOn tasks.named('verifyQuestStreakProgress')
+    dependsOn tasks.named('verifyDuelChallenges')
+    dependsOn tasks.named('verifyDuelStats')
 }
 
 java {

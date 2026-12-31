@@ -91,8 +91,9 @@ public class DuelManager {
 
     // ── Storage ────────────────────────────────────────────────────────────
 
-    private static final Map<UUID, Duel> PLAYER_DUELS       = new ConcurrentHashMap<>();
-    private static final Map<UUID, UUID> PENDING_CHALLENGES  = new ConcurrentHashMap<>();
+    private static final Map<UUID, Duel> PLAYER_DUELS = new ConcurrentHashMap<>();
+    private static final DuelChallengeTracker PENDING_CHALLENGES = new DuelChallengeTracker();
+    private static final long CHALLENGE_LIFETIME_TICKS = 30L * 20L;
     // Spectator → duel participant they are watching
     private static final Map<UUID, UUID> SPECTATING          = new ConcurrentHashMap<>();
 
@@ -106,22 +107,37 @@ public class DuelManager {
 
     public static boolean challenge(ServerPlayer challenger, ServerPlayer defender,
                                      DuelMode mode, int bet) {
+        if (mode == null || bet < 0 || (mode == DuelMode.BET ? bet == 0 : bet != 0)) {
+            challenger.sendSystemMessage(Component.literal("§cInvalid duel mode or bet amount."));
+            return false;
+        }
         if (challenger.getUUID().equals(defender.getUUID())) {
             challenger.sendSystemMessage(Component.literal("§cYou cannot duel yourself!")); return false; }
 
-        if (isInDuel(challenger.getUUID())) {
-            challenger.sendSystemMessage(Component.literal("§cYou are already in a duel!")); return false; }
-        if (isInDuel(defender.getUUID())) {
-            challenger.sendSystemMessage(Component.literal("§c" + defender.getName().getString() + " is already in a duel!")); return false; }
+        MinecraftServer server = ((net.minecraft.server.level.ServerLevel) defender.level()).getServer();
+        if (server == null) return false;
+        tickPendingChallenges(server);
 
-        // Bet validation
-        if (bet > 0 && mode == DuelMode.BET) {
+        if (isInDuel(challenger.getUUID()) || PENDING_CHALLENGES.hasPlayer(challenger.getUUID())) {
+            challenger.sendSystemMessage(Component.literal("§cYou are already in a duel or have a pending challenge!")); return false; }
+        if (isInDuel(defender.getUUID()) || PENDING_CHALLENGES.hasPlayer(defender.getUUID())) {
+            challenger.sendSystemMessage(Component.literal("§c" + defender.getName().getString() + " is already in a duel or has a pending challenge!")); return false; }
+
+        if (mode == DuelMode.BET) {
             QuirkComponent cQc = QuirkComponent.get(challenger);
-            if (cQc == null || cQc.getMagicPoints() < bet) {
-                challenger.sendSystemMessage(Component.literal("§cYou don't have §f" + bet + " MP §cto bet!")); return false; }
+            QuirkComponent dQc = QuirkComponent.get(defender);
+            if (cQc == null || cQc.getMagicPoints() < bet || dQc == null || dQc.getMagicPoints() < bet) {
+                challenger.sendSystemMessage(Component.literal("§cBoth players need at least §f" + bet + " MP §cto accept this bet."));
+                return false;
+            }
         }
 
-        PENDING_CHALLENGES.put(defender.getUUID(), challenger.getUUID());
+        long nowTick = server.getTickCount();
+        if (!PENDING_CHALLENGES.issue(challenger.getUUID(), defender.getUUID(), mode, bet,
+                nowTick, CHALLENGE_LIFETIME_TICKS)) {
+            challenger.sendSystemMessage(Component.literal("§cOne of the players already has a pending duel challenge."));
+            return false;
+        }
 
         String modeTag = switch (mode) {
             case RANKED -> " §d[RANKED]";
@@ -149,16 +165,31 @@ public class DuelManager {
     // ══════════════════════════════════════════════════════════════════════
 
     public static boolean accept(ServerPlayer defender, MinecraftServer server) {
-        UUID challengerId = PENDING_CHALLENGES.remove(defender.getUUID());
-        if (challengerId == null) {
-            defender.sendSystemMessage(Component.literal("§cNo pending duel challenge!")); return false; }
+        Optional<DuelChallengeTracker.Invitation> pending =
+            PENDING_CHALLENGES.accept(defender.getUUID(), server.getTickCount());
+        if (pending.isEmpty()) {
+            defender.sendSystemMessage(Component.literal("§cNo pending duel challenge, or it has expired!")); return false; }
+        DuelChallengeTracker.Invitation invitation = pending.get();
+        UUID challengerId = invitation.challengerId();
 
         ServerPlayer challenger = server.getPlayerList().getPlayer(challengerId);
         if (challenger == null) {
             defender.sendSystemMessage(Component.literal("§cChallenger is no longer online.")); return false; }
+        if (isInDuel(challengerId) || isInDuel(defender.getUUID())) {
+            defender.sendSystemMessage(Component.literal("§cA player is already in another duel.")); return false;
+        }
+        if (invitation.betAmount() > 0) {
+            QuirkComponent challengerStats = QuirkComponent.get(challenger);
+            QuirkComponent defenderStats = QuirkComponent.get(defender);
+            if (challengerStats == null || challengerStats.getMagicPoints() < invitation.betAmount()
+                    || defenderStats == null || defenderStats.getMagicPoints() < invitation.betAmount()) {
+                defender.sendSystemMessage(Component.literal("§cBoth players must still have enough MP for the bet."));
+                return false;
+            }
+        }
 
-        // Create duel
-        Duel duel = new Duel(challengerId, defender.getUUID(), DuelMode.CASUAL, 0);
+        // Create duel with the mode and wager that were actually challenged.
+        Duel duel = new Duel(challengerId, defender.getUUID(), invitation.mode(), invitation.betAmount());
         duel.state = DuelState.WARMUP;
         duel.warmupTicks = 80; // 4 seconds
 
@@ -425,8 +456,13 @@ public class DuelManager {
         String loserName  = loser  != null ? loser.getName().getString()  : "Unknown";
         UUID   winnerId   = winner != null ? winner.getUUID() : duel.challengerId;
         UUID   loserId    = loser  != null ? loser.getUUID()  : duel.defenderId;
+        boolean challengerWon = winnerId.equals(duel.challengerId);
+        float winnerPeak = challengerWon ? duel.challengerPeakDmg : duel.defenderPeakDmg;
+        float loserPeak = challengerWon ? duel.defenderPeakDmg : duel.challengerPeakDmg;
+        float winnerTotal = challengerWon ? duel.challengerTotalDmg : duel.defenderTotalDmg;
+        float loserTotal = challengerWon ? duel.defenderTotalDmg : duel.challengerTotalDmg;
         DuelStats.recordResult(winnerId, winnerName, loserId, loserName, false,
-            winMp, loseMp, duel.challengerPeakDmg, duel.defenderPeakDmg);
+            duel.mode == DuelMode.RANKED, winMp, loseMp, winnerPeak, loserPeak, winnerTotal, loserTotal);
 
         // Send messages
         if (winner != null) {
@@ -445,14 +481,16 @@ public class DuelManager {
         }
         server.getPlayerList().broadcastSystemMessage(Component.literal(broadcastMsg), false);
 
-        // ELO change display
-        if (winner != null) {
-            int winElo = DuelStats.get(winnerId).elo;
-            winner.sendSystemMessage(Component.literal("§dELO: §f" + winElo + " §8(" + DuelStats.get(winnerId).rank() + "§8)"));
-        }
-        if (loser != null) {
-            int loseElo = DuelStats.get(loserId).elo;
-            loser.sendSystemMessage(Component.literal("§dELO: §f" + loseElo + " §8(" + DuelStats.get(loserId).rank() + "§8)"));
+        // ELO changes only in ranked duels.
+        if (duel.mode == DuelMode.RANKED) {
+            if (winner != null) {
+                int winElo = DuelStats.get(winnerId).elo;
+                winner.sendSystemMessage(Component.literal("§dELO: §f" + winElo + " §8(" + DuelStats.get(winnerId).rank() + "§8)"));
+            }
+            if (loser != null) {
+                int loseElo = DuelStats.get(loserId).elo;
+                loser.sendSystemMessage(Component.literal("§dELO: §f" + loseElo + " §8(" + DuelStats.get(loserId).rank() + "§8)"));
+            }
         }
 
         // Restore states
@@ -489,8 +527,14 @@ public class DuelManager {
             p.sendSystemMessage(Component.literal("§e§l⚔ DRAW! §r§7(+" + drawMp + " MP)"));
             DuelArena.restoreState(p);
         }
+        boolean p1IsChallenger = p1.getUUID().equals(duel.challengerId);
         DuelStats.recordResult(p1.getUUID(), p1.getName().getString(),
-            p2.getUUID(), p2.getName().getString(), true, drawMp, drawMp, 0, 0);
+            p2.getUUID(), p2.getName().getString(), true, duel.mode == DuelMode.RANKED,
+            drawMp, drawMp,
+            p1IsChallenger ? duel.challengerPeakDmg : duel.defenderPeakDmg,
+            p1IsChallenger ? duel.defenderPeakDmg : duel.challengerPeakDmg,
+            p1IsChallenger ? duel.challengerTotalDmg : duel.defenderTotalDmg,
+            p1IsChallenger ? duel.defenderTotalDmg : duel.challengerTotalDmg);
         server.getPlayerList().broadcastSystemMessage(Component.literal(
             "§6⚔ Duel Draw: §f" + p1.getName().getString() + " §6vs §f" + p2.getName().getString() + " §8(" + reason + ")"), false);
     }
@@ -500,8 +544,8 @@ public class DuelManager {
     // ══════════════════════════════════════════════════════════════════════
 
     /**
-     * Track damage dealt during a duel.
-     * Returns false if the damage should be BLOCKED (non-duel participants targeting duel players).
+     * Check duel damage isolation before a player hit is applied.
+     * Returns false if the attacker and victim are not valid opponents in an active duel.
      */
     public static boolean handleDuelDamage(ServerPlayer attacker,
                                             ServerPlayer victim, float amount) {
@@ -514,23 +558,37 @@ public class DuelManager {
 
         if (!attackerInDuel) return true; // neither in duel, allow normal combat
 
-        // Both in duel — check they are opponents
+        // Both in duel — only the two participants in the same active duel may fight.
         Duel attackerDuel = PLAYER_DUELS.get(attacker.getUUID());
-        Duel victimDuel   = PLAYER_DUELS.get(victim.getUUID());
-        if (attackerDuel != victimDuel && !attackerDuel.challengerId.equals(victimDuel.challengerId)) {
-            return false; // different duels, block
-        }
+        Duel victimDuel = PLAYER_DUELS.get(victim.getUUID());
+        return attackerDuel != null && attackerDuel == victimDuel
+            && attackerDuel.state == DuelState.ACTIVE
+            && !attacker.getUUID().equals(victim.getUUID())
+            && Float.isFinite(amount) && amount > 0f;
+    }
 
-        // Track peak damage
+    /** Record damage only after the server confirms that the hit was applied. */
+    public static void recordDuelDamage(ServerPlayer attacker, ServerPlayer victim, float amount) {
+        if (!Float.isFinite(amount) || amount <= 0f) return;
+        Duel duel = PLAYER_DUELS.get(attacker.getUUID());
+        if (duel == null || duel != PLAYER_DUELS.get(victim.getUUID())
+                || duel.state != DuelState.ACTIVE || attacker.getUUID().equals(victim.getUUID())) return;
+
         float heartsDealt = amount / 2f;
-        if (attacker.getUUID().equals(attackerDuel.challengerId)) {
-            attackerDuel.challengerPeakDmg = Math.max(attackerDuel.challengerPeakDmg, heartsDealt);
-            attackerDuel.challengerTotalDmg += heartsDealt;
+        if (attacker.getUUID().equals(duel.challengerId)) {
+            duel.challengerPeakDmg = Math.max(duel.challengerPeakDmg, heartsDealt);
+            duel.challengerTotalDmg = safeDamageSum(duel.challengerTotalDmg, heartsDealt);
         } else {
-            attackerDuel.defenderPeakDmg = Math.max(attackerDuel.defenderPeakDmg, heartsDealt);
-            attackerDuel.defenderTotalDmg += heartsDealt;
+            duel.defenderPeakDmg = Math.max(duel.defenderPeakDmg, heartsDealt);
+            duel.defenderTotalDmg = safeDamageSum(duel.defenderTotalDmg, heartsDealt);
         }
-        return true; // allow damage
+    }
+
+    private static float safeDamageSum(float current, float increment) {
+        if (!Float.isFinite(current) || current < 0f) current = 0f;
+        if (!Float.isFinite(increment) || increment < 0f) return current;
+        double sum = (double) current + increment;
+        return (float) Math.min(Float.MAX_VALUE, sum);
     }
 
     // ══════════════════════════════════════════════════════════════════════
@@ -540,6 +598,42 @@ public class DuelManager {
     public static boolean isInDuel(UUID uuid) {
         Duel d = PLAYER_DUELS.get(uuid);
         return d != null && (d.state == DuelState.ACTIVE || d.state == DuelState.WARMUP);
+    }
+
+    /** Expire unaccepted challenges even if neither participant issues another command. */
+    public static void tickPendingChallenges(MinecraftServer server) {
+        for (DuelChallengeTracker.Invitation invitation :
+                PENDING_CHALLENGES.expire(server.getTickCount())) {
+            ServerPlayer challenger = server.getPlayerList().getPlayer(invitation.challengerId());
+            ServerPlayer defender = server.getPlayerList().getPlayer(invitation.defenderId());
+            if (challenger != null) challenger.sendSystemMessage(Component.literal("§7Your duel challenge expired."));
+            if (defender != null) defender.sendSystemMessage(Component.literal("§7The duel challenge expired."));
+        }
+    }
+
+    /** Remove pending challenges and resolve an active duel before the disconnecting player is saved. */
+    public static void onPlayerDisconnect(ServerPlayer player, MinecraftServer server) {
+        UUID playerId = player.getUUID();
+        for (DuelChallengeTracker.Invitation invitation : PENDING_CHALLENGES.removePlayer(playerId)) {
+            UUID otherId = invitation.challengerId().equals(playerId)
+                ? invitation.defenderId() : invitation.challengerId();
+            ServerPlayer other = otherId != null ? server.getPlayerList().getPlayer(otherId) : null;
+            if (other != null) other.sendSystemMessage(Component.literal("§7The duel challenge was cancelled because a player disconnected."));
+        }
+
+        Duel duel = PLAYER_DUELS.get(playerId);
+        if (duel != null && duel.state != DuelState.FINISHED) {
+            UUID opponentId = duel.challengerId.equals(playerId) ? duel.defenderId : duel.challengerId;
+            ServerPlayer opponent = server.getPlayerList().getPlayer(opponentId);
+            if (opponent != null) endDuel(duel, opponent, player, server, "disconnect");
+            else {
+                duel.state = DuelState.FINISHED;
+                PLAYER_DUELS.remove(duel.challengerId);
+                PLAYER_DUELS.remove(duel.defenderId);
+                DuelArena.restoreStateForShutdown(player);
+            }
+        }
+        if (SPECTATING.containsKey(playerId)) stopSpectate(player);
     }
 
     // Clear methods for state manager
@@ -561,12 +655,11 @@ public class DuelManager {
         DuelArena.clearAllState();
     }
 
-    public static java.util.Map<UUID, Duel> getPlayerDuelsForClear()        { return PLAYER_DUELS; }
-    public static java.util.Map<UUID, UUID> getPendingChallengesForClear()   { return PENDING_CHALLENGES; }
-    public static java.util.Map<UUID, UUID> getSpectatingForClear()          { return SPECTATING; }
+    public static java.util.Map<UUID, Duel> getPlayerDuelsForClear() { return PLAYER_DUELS; }
+    public static java.util.Map<UUID, UUID> getSpectatingForClear() { return SPECTATING; }
 
     public static boolean isInDuelOrPending(UUID uuid) {
-        return PLAYER_DUELS.containsKey(uuid) || PENDING_CHALLENGES.containsValue(uuid);
+        return PLAYER_DUELS.containsKey(uuid) || PENDING_CHALLENGES.hasPlayer(uuid);
     }
 
 

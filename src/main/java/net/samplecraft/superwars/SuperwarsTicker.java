@@ -44,6 +44,7 @@ public class SuperwarsTicker {
     private static int flushCounter = 0;
 
     public static void onServerTick(MinecraftServer server) {
+        net.samplecraft.superwars.duel.DuelManager.tickPendingChallenges(server);
         // Update TPS monitor
         TpsMonitor.update(server);
 

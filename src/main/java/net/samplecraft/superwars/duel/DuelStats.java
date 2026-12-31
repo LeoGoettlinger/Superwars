@@ -33,6 +33,7 @@ import java.util.concurrent.ConcurrentHashMap;
 public class DuelStats {
 
     private static final int BASE_ELO = 1000;
+    private static final int MAX_ELO = 10_000;
     private static final int K_FACTOR = 32;
 
     public record HistoryEntry(
@@ -104,14 +105,18 @@ public class DuelStats {
         return STATS.computeIfAbsent(uuid, k -> new PlayerDuelStats());
     }
 
-    /** Record a duel result and update ELO for both players. */
+    /** Record a duel result, updating ELO only for ranked matches. */
     public static void recordResult(
             UUID winnerId, String winnerName,
             UUID loserId,  String loserName,
-            boolean isDraw,
+            boolean isDraw, boolean ranked,
             int winnerMpChange, int loserMpChange,
-            float winnerPeakDmg, float loserPeakDmg) {
+            float winnerPeakDmg, float loserPeakDmg,
+            float winnerTotalDmg, float loserTotalDmg) {
 
+        if (winnerId == null || loserId == null || winnerId.equals(loserId)) {
+            throw new IllegalArgumentException("A duel result requires two distinct player IDs");
+        }
         PlayerDuelStats ws = get(winnerId);
         PlayerDuelStats ls = get(loserId);
 
@@ -120,25 +125,29 @@ public class DuelStats {
         double winnerResult   = isDraw ? 0.5 : 1.0;
         double loserResult    = isDraw ? 0.5 : 0.0;
 
-        int winnerEloDelta = (int) Math.round(K_FACTOR * (winnerResult - winnerExpected));
-        int loserEloDelta  = (int) Math.round(K_FACTOR * (loserResult  - loserExpected));
+        int winnerEloDelta = ranked ? (int) Math.round(K_FACTOR * (winnerResult - winnerExpected)) : 0;
+        int loserEloDelta  = ranked ? (int) Math.round(K_FACTOR * (loserResult  - loserExpected)) : 0;
+        float safeWinnerPeak = Float.isFinite(winnerPeakDmg) ? Math.max(0f, winnerPeakDmg) : 0f;
+        float safeLoserPeak = Float.isFinite(loserPeakDmg) ? Math.max(0f, loserPeakDmg) : 0f;
+        float safeWinnerTotal = Float.isFinite(winnerTotalDmg) ? Math.max(0f, winnerTotalDmg) : 0f;
+        float safeLoserTotal = Float.isFinite(loserTotalDmg) ? Math.max(0f, loserTotalDmg) : 0f;
 
         // Update winner
         if (isDraw) { ws.draws++; ws.winStreak = 0; }
         else        { ws.wins++;  ws.winStreak++; ws.bestStreak = Math.max(ws.bestStreak, ws.winStreak); }
-        ws.elo          = Math.max(0, ws.elo + winnerEloDelta);
-        ws.totalMpWon  += Math.max(0, winnerMpChange);
-        ws.peakDamage   = Math.max(ws.peakDamage, winnerPeakDmg);
-        ws.totalDamage += winnerPeakDmg;
+        ws.elo          = boundedElo((long) ws.elo + winnerEloDelta);
+        ws.totalMpWon   = saturatingAdd(ws.totalMpWon, Math.max(0, winnerMpChange));
+        ws.peakDamage   = Math.max(ws.peakDamage, safeWinnerPeak);
+        ws.totalDamage = saturatingDamageAdd(ws.totalDamage, safeWinnerTotal);
         addHistory(ws, loserName, isDraw ? "DRAW" : "WIN", winnerMpChange);
 
         // Update loser
         if (isDraw) { ls.draws++; ls.winStreak = 0; }
         else        { ls.losses++; ls.winStreak = 0; }
-        ls.elo         = Math.max(0, ls.elo + loserEloDelta);
-        ls.totalMpLost+= Math.abs(Math.min(0, loserMpChange));
-        ls.peakDamage  = Math.max(ls.peakDamage, loserPeakDmg);
-        ls.totalDamage+= loserPeakDmg;
+        ls.elo          = boundedElo((long) ls.elo + loserEloDelta);
+        ls.totalMpLost  = saturatingAdd(ls.totalMpLost, (int) Math.min(Integer.MAX_VALUE, Math.max(0L, -(long) loserMpChange)));
+        ls.peakDamage   = Math.max(ls.peakDamage, safeLoserPeak);
+        ls.totalDamage = saturatingDamageAdd(ls.totalDamage, safeLoserTotal);
         addHistory(ls, winnerName, isDraw ? "DRAW" : "LOSS", loserMpChange);
 
         save();
@@ -151,15 +160,30 @@ public class DuelStats {
 
     /** Get sorted ELO leaderboard from all stored players. */
     public static List<Map.Entry<UUID, PlayerDuelStats>> getEloLeaderboard(int limit) {
+        if (limit <= 0) return List.of();
         return STATS.entrySet().stream()
             .filter(e -> e.getValue().totalDuels() > 0)
-            .sorted((a, b) -> b.getValue().elo - a.getValue().elo)
+            .sorted(Comparator.comparingInt((Map.Entry<UUID, PlayerDuelStats> e) -> e.getValue().elo).reversed())
             .limit(limit)
             .toList();
     }
 
+    private static int boundedElo(long elo) {
+        return (int) Math.max(0L, Math.min(MAX_ELO, elo));
+    }
+
+    private static int saturatingAdd(int value, int increment) {
+        return (int) Math.min(Integer.MAX_VALUE, Math.max(0L, (long) value + increment));
+    }
+
+    private static float saturatingDamageAdd(float value, float increment) {
+        if (!Float.isFinite(value) || value < 0f) value = 0f;
+        if (!Float.isFinite(increment) || increment < 0f) return value;
+        return (float) Math.min(Float.MAX_VALUE, (double) value + increment);
+    }
+
     private static double expected(int playerElo, int opponentElo) {
-        return 1.0 / (1.0 + Math.pow(10, (opponentElo - playerElo) / 400.0));
+        return 1.0 / (1.0 + Math.pow(10, ((long) opponentElo - playerElo) / 400.0));
     }
 
     private static String eloToRank(int elo) {
@@ -214,11 +238,18 @@ public class DuelStats {
                 CompoundTag p = players.getCompound(i).orElse(new net.minecraft.nbt.CompoundTag());
                 UUID uuid = UUID.fromString(p.getString("uuid").orElse(""));
                 PlayerDuelStats s = new PlayerDuelStats();
-                s.wins = p.getInt("wins").orElse(0); s.losses = p.getInt("losses").orElse(0); s.draws = p.getInt("draws").orElse(0);
-                s.elo = p.getInt("elo").orElse(0); if (s.elo == 0) s.elo = BASE_ELO;
-                s.totalMpWon = p.getInt("totalMpWon").orElse(0); s.totalMpLost = p.getInt("totalMpLost").orElse(0);
-                s.peakDamage = p.getFloat("peakDamage").orElse(0f); s.totalDamage = p.getFloat("totalDamage").orElse(0f);
-                s.winStreak = p.getInt("winStreak").orElse(0); s.bestStreak = p.getInt("bestStreak").orElse(0);
+                s.wins = Math.max(0, p.getInt("wins").orElse(0));
+                s.losses = Math.max(0, p.getInt("losses").orElse(0));
+                s.draws = Math.max(0, p.getInt("draws").orElse(0));
+                s.elo = boundedElo(p.getInt("elo").orElse(BASE_ELO));
+                s.totalMpWon = Math.max(0, p.getInt("totalMpWon").orElse(0));
+                s.totalMpLost = Math.max(0, p.getInt("totalMpLost").orElse(0));
+                float loadedPeak = p.getFloat("peakDamage").orElse(0f);
+                float loadedTotal = p.getFloat("totalDamage").orElse(0f);
+                s.peakDamage = Float.isFinite(loadedPeak) ? Math.max(0f, loadedPeak) : 0f;
+                s.totalDamage = Float.isFinite(loadedTotal) ? Math.max(0f, loadedTotal) : 0f;
+                s.winStreak = Math.max(0, p.getInt("winStreak").orElse(0));
+                s.bestStreak = Math.max(s.winStreak, Math.max(0, p.getInt("bestStreak").orElse(0)));
                 ListTag hist = p.getList("history").orElse(new net.minecraft.nbt.ListTag());
                 for (int j = 0; j < hist.size(); j++) {
                     CompoundTag e = hist.getCompound(j).orElse(new net.minecraft.nbt.CompoundTag());

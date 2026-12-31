@@ -13,6 +13,7 @@ import net.samplecraft.superwars.component.QuirkComponent;
 import net.samplecraft.superwars.effect.SuperwarsEffectRegistry;
 import net.samplecraft.superwars.quest.Quest;
 import net.samplecraft.superwars.quest.QuestManager;
+import net.samplecraft.superwars.duel.DuelManager;
 import net.samplecraft.superwars.world.ScheduledBlockRemover;
 import net.samplecraft.superwars.world.ScheduledErasureRemover;
 import org.spongepowered.asm.mixin.Mixin;
@@ -72,6 +73,18 @@ public abstract class LivingEntityMixin {
         }
     }
 
+    /** Keep duel damage isolated and record only player-versus-player hits. */
+    @Inject(method = "hurtServer", at = @At("HEAD"), cancellable = true)
+    private void onDuelDamageHead(ServerLevel level, DamageSource source, float amount,
+                                  CallbackInfoReturnable<Boolean> cir) {
+        LivingEntity self = (LivingEntity)(Object)this;
+        if (self instanceof ServerPlayer victim
+                && source.getEntity() instanceof ServerPlayer attacker
+                && !DuelManager.handleDuelDamage(attacker, victim, amount)) {
+            cir.setReturnValue(false);
+        }
+    }
+
     /**
      * Adrenaline trigger — when a player HP drops below 4 (2 hearts),
      * grant the Adrenaline effect for 3 seconds (once per life).
@@ -83,6 +96,10 @@ public abstract class LivingEntityMixin {
         LivingEntity self = (LivingEntity)(Object)this;
         if (!(self instanceof ServerPlayer player)) return;
         if (!cir.getReturnValue()) return; // damage didn't apply
+
+        if (source.getEntity() instanceof ServerPlayer attacker) {
+            DuelManager.recordDuelDamage(attacker, player, amount);
+        }
 
         // Adrenaline: trigger once when HP first drops ≤ 4 (2 hearts)
         if (player.getHealth() <= 4f && player.getHealth() > 0
