@@ -5,7 +5,6 @@ import net.minecraft.nbt.ListTag;
 import net.minecraft.server.MinecraftServer;
 import net.samplecraft.superwars.SuperwarsMain;
 
-import java.io.*;
 import java.nio.file.*;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -241,36 +240,42 @@ public class DuelStats {
 
     private static void load() {
         if (dataFile == null || !Files.exists(dataFile)) return;
-        try (DataInputStream dis = new DataInputStream(
-                new BufferedInputStream(Files.newInputStream(dataFile)))) {
-            CompoundTag root = net.minecraft.nbt.NbtIo.readCompressed(dataFile, net.minecraft.nbt.NbtAccounter.unlimitedHeap());
+        try {
+            CompoundTag root = net.minecraft.nbt.NbtIo.readCompressed(dataFile,
+                net.minecraft.nbt.NbtAccounter.unlimitedHeap());
             ListTag players = root.getList("players").orElse(new net.minecraft.nbt.ListTag());
+            int skippedPlayers = 0;
             for (int i = 0; i < players.size(); i++) {
-                CompoundTag p = players.getCompound(i).orElse(new net.minecraft.nbt.CompoundTag());
-                UUID uuid = UUID.fromString(p.getString("uuid").orElse(""));
-                PlayerDuelStats s = new PlayerDuelStats();
-                s.wins = Math.max(0, p.getInt("wins").orElse(0));
-                s.losses = Math.max(0, p.getInt("losses").orElse(0));
-                s.draws = Math.max(0, p.getInt("draws").orElse(0));
-                s.elo = boundedElo(p.getInt("elo").orElse(BASE_ELO));
-                s.totalMpWon = Math.max(0, p.getInt("totalMpWon").orElse(0));
-                s.totalMpLost = Math.max(0, p.getInt("totalMpLost").orElse(0));
-                float loadedPeak = p.getFloat("peakDamage").orElse(0f);
-                float loadedTotal = p.getFloat("totalDamage").orElse(0f);
-                s.peakDamage = Float.isFinite(loadedPeak) ? Math.max(0f, loadedPeak) : 0f;
-                s.totalDamage = Float.isFinite(loadedTotal) ? Math.max(0f, loadedTotal) : 0f;
-                s.winStreak = Math.max(0, p.getInt("winStreak").orElse(0));
-                s.bestStreak = Math.max(s.winStreak, Math.max(0, p.getInt("bestStreak").orElse(0)));
-                ListTag hist = p.getList("history").orElse(new net.minecraft.nbt.ListTag());
-                for (int j = 0; j < hist.size(); j++) {
-                    CompoundTag e = hist.getCompound(j).orElse(new net.minecraft.nbt.CompoundTag());
-                    s.history.addLast(new HistoryEntry(
-                        e.getString("opp").orElse(""), e.getString("result").orElse(""),
-                        e.getInt("mp").orElse(0), e.getLong("ts").orElse(0L)));
+                try {
+                    CompoundTag p = players.getCompound(i).orElse(new net.minecraft.nbt.CompoundTag());
+                    UUID uuid = UUID.fromString(p.getString("uuid").orElse(""));
+                    PlayerDuelStats s = new PlayerDuelStats();
+                    s.wins = Math.max(0, p.getInt("wins").orElse(0));
+                    s.losses = Math.max(0, p.getInt("losses").orElse(0));
+                    s.draws = Math.max(0, p.getInt("draws").orElse(0));
+                    s.elo = boundedElo(p.getInt("elo").orElse(BASE_ELO));
+                    s.totalMpWon = Math.max(0, p.getInt("totalMpWon").orElse(0));
+                    s.totalMpLost = Math.max(0, p.getInt("totalMpLost").orElse(0));
+                    float loadedPeak = p.getFloat("peakDamage").orElse(0f);
+                    float loadedTotal = p.getFloat("totalDamage").orElse(0f);
+                    s.peakDamage = Float.isFinite(loadedPeak) ? Math.max(0f, loadedPeak) : 0f;
+                    s.totalDamage = Float.isFinite(loadedTotal) ? Math.max(0f, loadedTotal) : 0f;
+                    s.winStreak = Math.max(0, p.getInt("winStreak").orElse(0));
+                    s.bestStreak = Math.max(s.winStreak, Math.max(0, p.getInt("bestStreak").orElse(0)));
+                    ListTag hist = p.getList("history").orElse(new net.minecraft.nbt.ListTag());
+                    for (int j = 0; j < hist.size(); j++) {
+                        CompoundTag e = hist.getCompound(j).orElse(new net.minecraft.nbt.CompoundTag());
+                        s.history.addLast(new HistoryEntry(
+                            e.getString("opp").orElse(""), e.getString("result").orElse(""),
+                            e.getInt("mp").orElse(0), e.getLong("ts").orElse(0L)));
+                    }
+                    STATS.put(uuid, s);
+                } catch (RuntimeException malformedPlayer) {
+                    skippedPlayers++;
                 }
-                STATS.put(uuid, s);
             }
-            SuperwarsMain.LOGGER.info("[Superwars] Duel stats loaded for {} players.", STATS.size());
+            SuperwarsMain.LOGGER.info("[Superwars] Duel stats loaded for {} players; skipped {} malformed entries.",
+                STATS.size(), skippedPlayers);
         } catch (Exception e) {
             SuperwarsMain.LOGGER.warn("[Superwars] Could not load duel stats: {}", e.getMessage());
         }

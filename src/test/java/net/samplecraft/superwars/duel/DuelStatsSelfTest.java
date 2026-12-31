@@ -1,12 +1,20 @@
 package net.samplecraft.superwars.duel;
 
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.NbtIo;
+
+import java.lang.reflect.Field;
+import java.lang.reflect.Method;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.UUID;
 
 /** Dependency-free regression checks for duel result accounting and ranked-only ELO. */
 public final class DuelStatsSelfTest {
     private DuelStatsSelfTest() {}
 
-    public static void main(String[] args) {
+    public static void main(String[] args) throws Exception {
         DuelStats.clearAllState();
         UUID casualWinner = UUID.randomUUID();
         UUID casualLoser = UUID.randomUUID();
@@ -95,9 +103,90 @@ public final class DuelStatsSelfTest {
 
         expectIllegalArgument(() -> DuelStats.recordResult(rankedWinner, "same", rankedWinner, "same",
             false, false, 0, 0, 0f, 0f, 0f, 0f));
+        verifyPersistenceRoundTripAndSanitization();
 
         DuelStats.clearAllState();
         System.out.println("PASS: duel result stats cover casual/ranked ELO, draws, damage, MP, leaderboard, and invalid IDs");
+    }
+
+    private static void verifyPersistenceRoundTripAndSanitization() throws Exception {
+        Path directory = Files.createTempDirectory("superwars-duel-stats-");
+        Path dataFile = directory.resolve("duel-stats.nbt");
+        try {
+            DuelStats.clearAllState();
+            setDataFile(dataFile);
+            UUID savedId = UUID.randomUUID();
+            UUID opponentId = UUID.randomUUID();
+            DuelStats.recordResult(savedId, "SavedPlayer", opponentId, "Opponent",
+                false, true, 9, -4, 3f, 2f, 7f, 5f);
+
+            DuelStats.clearAllState();
+            setDataFile(dataFile);
+            invokeLoad();
+            DuelStats.PlayerDuelStats restored = DuelStats.get(savedId);
+            require(restored.wins == 1 && restored.elo > 1000
+                    && restored.totalMpWon == 9 && restored.peakDamage == 3f
+                    && restored.totalDamage == 7f && restored.history.size() == 1,
+                "Saved duel stats should round-trip from compressed NBT");
+
+            CompoundTag root = new CompoundTag();
+            ListTag players = new ListTag();
+            CompoundTag malformed = new CompoundTag();
+            malformed.putString("uuid", "not-a-uuid");
+            players.add(malformed);
+
+            UUID sanitizedId = UUID.randomUUID();
+            CompoundTag corruptStats = new CompoundTag();
+            corruptStats.putString("uuid", sanitizedId.toString());
+            corruptStats.putInt("wins", -9);
+            corruptStats.putInt("losses", 7);
+            corruptStats.putInt("draws", -2);
+            corruptStats.putInt("elo", 15_000);
+            corruptStats.putInt("totalMpWon", -5);
+            corruptStats.putInt("totalMpLost", -6);
+            corruptStats.putFloat("peakDamage", Float.NaN);
+            corruptStats.putFloat("totalDamage", -2f);
+            corruptStats.putInt("winStreak", -4);
+            corruptStats.putInt("bestStreak", 3);
+            ListTag history = new ListTag();
+            CompoundTag entry = new CompoundTag();
+            entry.putString("opp", "Opponent");
+            entry.putString("result", "WIN");
+            entry.putInt("mp", 5);
+            entry.putLong("ts", 123L);
+            history.add(entry);
+            corruptStats.put("history", history);
+            players.add(corruptStats);
+            root.put("players", players);
+            NbtIo.writeCompressed(root, dataFile);
+
+            DuelStats.clearAllState();
+            setDataFile(dataFile);
+            invokeLoad();
+            DuelStats.PlayerDuelStats sanitized = DuelStats.get(sanitizedId);
+            require(sanitized.wins == 0 && sanitized.losses == 7 && sanitized.draws == 0
+                    && sanitized.elo == 10_000 && sanitized.totalMpWon == 0
+                    && sanitized.totalMpLost == 0 && sanitized.peakDamage == 0f
+                    && sanitized.totalDamage == 0f && sanitized.winStreak == 0
+                    && sanitized.bestStreak == 3 && sanitized.history.size() == 1,
+                "Malformed player rows must be skipped and corrupt stored values sanitized");
+        } finally {
+            DuelStats.clearAllState();
+            Files.deleteIfExists(dataFile);
+            Files.deleteIfExists(directory);
+        }
+    }
+
+    private static void setDataFile(Path dataFile) throws Exception {
+        Field field = DuelStats.class.getDeclaredField("dataFile");
+        field.setAccessible(true);
+        field.set(null, dataFile);
+    }
+
+    private static void invokeLoad() throws Exception {
+        Method method = DuelStats.class.getDeclaredMethod("load");
+        method.setAccessible(true);
+        method.invoke(null);
     }
 
     private static void expectIllegalArgument(Runnable action) {
