@@ -64,7 +64,10 @@ public class DuelStats {
         public int bestStreak    = 0;
         public final Deque<HistoryEntry> history = new ArrayDeque<>();
 
-        public int totalDuels()  { return wins + losses + draws; }
+        public int totalDuels()  {
+            return (int) Math.min(Integer.MAX_VALUE,
+                Math.max(0L, (long) wins) + Math.max(0L, (long) losses) + Math.max(0L, (long) draws));
+        }
         public float winRate()   { return totalDuels() == 0 ? 0f : 100f * wins / totalDuels(); }
         public String rank()     { return eloToRank(elo); }
 
@@ -133,8 +136,12 @@ public class DuelStats {
         float safeLoserTotal = Float.isFinite(loserTotalDmg) ? Math.max(0f, loserTotalDmg) : 0f;
 
         // Update winner
-        if (isDraw) { ws.draws++; ws.winStreak = 0; }
-        else        { ws.wins++;  ws.winStreak++; ws.bestStreak = Math.max(ws.bestStreak, ws.winStreak); }
+        if (isDraw) { ws.draws = saturatingIncrement(ws.draws); ws.winStreak = 0; }
+        else {
+            ws.wins = saturatingIncrement(ws.wins);
+            ws.winStreak = saturatingIncrement(ws.winStreak);
+            ws.bestStreak = Math.max(ws.bestStreak, ws.winStreak);
+        }
         ws.elo          = boundedElo((long) ws.elo + winnerEloDelta);
         ws.totalMpWon   = saturatingAdd(ws.totalMpWon, Math.max(0, winnerMpChange));
         ws.peakDamage   = Math.max(ws.peakDamage, safeWinnerPeak);
@@ -142,8 +149,8 @@ public class DuelStats {
         addHistory(ws, loserName, isDraw ? "DRAW" : "WIN", winnerMpChange);
 
         // Update loser
-        if (isDraw) { ls.draws++; ls.winStreak = 0; }
-        else        { ls.losses++; ls.winStreak = 0; }
+        if (isDraw) { ls.draws = saturatingIncrement(ls.draws); ls.winStreak = 0; }
+        else        { ls.losses = saturatingIncrement(ls.losses); ls.winStreak = 0; }
         ls.elo          = boundedElo((long) ls.elo + loserEloDelta);
         ls.totalMpLost  = saturatingAdd(ls.totalMpLost, (int) Math.min(Integer.MAX_VALUE, Math.max(0L, -(long) loserMpChange)));
         ls.peakDamage   = Math.max(ls.peakDamage, safeLoserPeak);
@@ -170,6 +177,10 @@ public class DuelStats {
 
     private static int boundedElo(long elo) {
         return (int) Math.max(0L, Math.min(MAX_ELO, elo));
+    }
+
+    private static int saturatingIncrement(int value) {
+        return value >= Integer.MAX_VALUE ? Integer.MAX_VALUE : Math.max(0, value) + 1;
     }
 
     private static int saturatingAdd(int value, int increment) {

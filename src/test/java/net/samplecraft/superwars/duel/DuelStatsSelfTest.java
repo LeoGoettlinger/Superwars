@@ -25,6 +25,19 @@ public final class DuelStatsSelfTest {
         require(casualWinStats.totalMpWon == 12 && casualLossStats.totalMpLost == 12,
             "MP changes should be accumulated with the correct sign");
 
+        for (int i = 0; i < 11; i++) {
+            DuelStats.recordResult(casualWinner, "CasualWinner", casualLoser, "CasualLoser",
+                false, false, 0, 0, 0f, 0f, 0f, 0f);
+        }
+        require(casualWinStats.winStreak == 12 && casualWinStats.bestStreak == 12
+                && casualWinStats.history.size() == 10,
+            "Consecutive wins should advance streaks while history remains capped at ten entries");
+        DuelStats.recordResult(casualWinner, "CasualWinner", casualLoser, "CasualLoser",
+            true, false, 0, 0, 0f, 0f, 0f, 0f);
+        require(casualWinStats.draws == 1 && casualLossStats.draws == 1
+                && casualWinStats.winStreak == 0 && casualLossStats.winStreak == 0,
+            "A draw should count for both players and reset active win streaks");
+
         UUID rankedWinner = UUID.randomUUID();
         UUID rankedLoser = UUID.randomUUID();
         DuelStats.recordResult(rankedWinner, "RankedWinner", rankedLoser, "RankedLoser",
@@ -50,6 +63,36 @@ public final class DuelStatsSelfTest {
         require(DuelStats.getEloLeaderboard(0).isEmpty(), "Non-positive leaderboard limits should be empty");
         require(DuelStats.getEloLeaderboard(10).size() == 4,
             "Leaderboard should include players who have recorded a duel");
+
+        casualWinStats.wins = Integer.MAX_VALUE;
+        casualWinStats.losses = Integer.MAX_VALUE;
+        casualWinStats.draws = Integer.MAX_VALUE;
+        casualWinStats.winStreak = Integer.MAX_VALUE;
+        casualWinStats.bestStreak = Integer.MAX_VALUE - 1;
+        casualWinStats.totalMpWon = Integer.MAX_VALUE;
+        casualWinStats.totalDamage = Float.MAX_VALUE;
+        DuelStats.recordResult(casualWinner, "CasualWinner", casualLoser, "CasualLoser",
+            false, false, Integer.MAX_VALUE, Integer.MIN_VALUE, 1f, 1f, 2f, 2f);
+        require(casualWinStats.wins == Integer.MAX_VALUE
+                && casualWinStats.losses == Integer.MAX_VALUE
+                && casualWinStats.draws == Integer.MAX_VALUE
+                && casualWinStats.totalDuels() == Integer.MAX_VALUE,
+            "Duel counters and their total must saturate instead of overflowing");
+        require(casualWinStats.winStreak == Integer.MAX_VALUE
+                && casualWinStats.bestStreak == Integer.MAX_VALUE
+                && casualWinStats.totalMpWon == Integer.MAX_VALUE
+                && casualWinStats.totalDamage == Float.MAX_VALUE,
+            "Streak, MP, and damage totals must saturate safely");
+
+        DuelStats.PlayerDuelStats boundedWinner = DuelStats.get(rankedWinner);
+        DuelStats.PlayerDuelStats boundedLoser = DuelStats.get(rankedLoser);
+        boundedWinner.elo = Integer.MAX_VALUE;
+        boundedLoser.elo = Integer.MIN_VALUE;
+        DuelStats.recordResult(rankedWinner, "RankedWinner", rankedLoser, "RankedLoser",
+            false, true, 0, 0, 0f, 0f, 0f, 0f);
+        require(boundedWinner.elo == 10_000 && boundedLoser.elo == 0,
+            "Ranked ELO must remain inside the supported range even from extreme stored values");
+
         expectIllegalArgument(() -> DuelStats.recordResult(rankedWinner, "same", rankedWinner, "same",
             false, false, 0, 0, 0f, 0f, 0f, 0f));
 
