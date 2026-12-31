@@ -47,6 +47,10 @@ public final class QuestStreakProgressSelfTest {
         return quest;
     }
 
+    private static void require(boolean condition, String message) {
+        if (!condition) throw new AssertionError(message);
+    }
+
     private static void check(QuestStreakProgress.Advance result, int expectedStreak,
                               boolean expectedAdvanced, String message) {
         if (result.streak() != expectedStreak || result.advanced() != expectedAdvanced) {
