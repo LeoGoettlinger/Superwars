@@ -37,7 +37,7 @@ public final class SuperwarsStateManagerSelfTest {
         UUID other = UUID.randomUUID();
 
         // Populate real lifecycle-owned structures using normal APIs where possible.
-        DuelManager.getPendingChallengesForClear().put(player, other);
+        seedPendingDuelChallenge(player, other);
         DuelManager.getSpectatingForClear().put(player, other);
         DuelManager.Duel duel = new DuelManager.Duel(
             player, other, DuelManager.DuelMode.CASUAL, 0);
@@ -93,7 +93,7 @@ public final class SuperwarsStateManagerSelfTest {
         SuperwarsStateManager.clearAll(null); // shutdown cleanup must be idempotent
 
         if (!DuelManager.getPlayerDuelsForClear().isEmpty()
-                || !DuelManager.getPendingChallengesForClear().isEmpty()
+                || hasPendingDuelChallenge(player) || hasPendingDuelChallenge(other)
                 || !DuelManager.getSpectatingForClear().isEmpty()
                 || !InfiniteVoidAbility.ACTIVE_DOMAINS.isEmpty()
                 || !MalevolentShrineAbility.ACTIVE_DOMAINS.isEmpty()
@@ -128,6 +128,23 @@ public final class SuperwarsStateManagerSelfTest {
 
         DomainBossBar.clearAllState();
         System.out.println("PASS: world/session state was cleared across repeated lifecycle cleanup");
+    }
+
+    private static void seedPendingDuelChallenge(UUID challenger, UUID defender) throws Exception {
+        Object tracker = privateField(DuelManager.class, "PENDING_CHALLENGES");
+        var issue = tracker.getClass().getDeclaredMethod("issue", UUID.class, UUID.class,
+            DuelManager.DuelMode.class, int.class, long.class, long.class);
+        issue.setAccessible(true);
+        if (!(boolean) issue.invoke(tracker, challenger, defender, DuelManager.DuelMode.CASUAL, 0, 0L, 100L)) {
+            throw new AssertionError("Could not seed pending duel challenge");
+        }
+    }
+
+    private static boolean hasPendingDuelChallenge(UUID playerId) throws Exception {
+        Object tracker = privateField(DuelManager.class, "PENDING_CHALLENGES");
+        var hasPlayer = tracker.getClass().getDeclaredMethod("hasPlayer", UUID.class);
+        hasPlayer.setAccessible(true);
+        return (boolean) hasPlayer.invoke(tracker, playerId);
     }
 
     @SuppressWarnings("unchecked")
