@@ -10,6 +10,7 @@ public final class ConfigValidatorSelfTest {
         verifiesMessageTemplateFormatting();
         verifiesInvalidPermissionOverridesAreRemoved();
         verifiesMissingPermissionOverrideMapIsRecovered();
+        verifiesMalformedManaUpgradeTablesAreRepaired();
         System.out.println("PASS: config validation accepts documented boundaries and repairs malformed values");
     }
 
@@ -146,6 +147,37 @@ public final class ConfigValidatorSelfTest {
             "A missing override map must be restored to an empty safe map");
         require(warnings.stream().anyMatch(warning -> warning.contains("node_op_level_overrides")),
             "A missing override map must be reported to the operator");
+    }
+
+    private static void verifiesMalformedManaUpgradeTablesAreRepaired() {
+        ManaConfig mana = new ManaConfig();
+        mana.poolUpgradeMaxMana = new float[]{100f, Float.NaN, 150f, -1f, 250f, 300f, 50_000f};
+        mana.regenUpgradePerSecond = null;
+        mana.efficiencyUpgradeReduction = new float[]{0f, 0.08f, Float.POSITIVE_INFINITY, -0.1f};
+
+        var warnings = ConfigValidator.validate(mana, new BalanceConfig(), new QuestsConfig(),
+            new PerformanceConfig(), new PermissionsConfig(), new DatabaseConfig());
+        require(mana.poolUpgradeMaxMana.length == 6
+                && mana.poolUpgradeMaxMana[0] == 100f && mana.poolUpgradeMaxMana[1] == 125f
+                && mana.poolUpgradeMaxMana[2] == 150f && mana.poolUpgradeMaxMana[3] == 200f
+                && mana.poolUpgradeMaxMana[4] == 250f && mana.poolUpgradeMaxMana[5] == 300f,
+            "Invalid, missing, and extra pool tiers must be repaired without discarding valid entries");
+        require(mana.regenUpgradePerSecond.length == 4
+                && mana.regenUpgradePerSecond[0] == 2f && mana.regenUpgradePerSecond[3] == 6f,
+            "A null Mana regen upgrade table must be replaced with documented defaults");
+        require(mana.efficiencyUpgradeReduction.length == 4
+                && mana.efficiencyUpgradeReduction[0] == 0f
+                && mana.efficiencyUpgradeReduction[1] == 0.08f
+                && mana.efficiencyUpgradeReduction[2] == 0.16f
+                && mana.efficiencyUpgradeReduction[3] == 0.26f,
+            "Non-finite or negative efficiency tiers must be repaired individually");
+        require(warnings.stream().anyMatch(warning -> warning.contains("pool_upgrade_max_mana"))
+                && warnings.stream().anyMatch(warning -> warning.contains("regen_upgrade_per_second"))
+                && warnings.stream().anyMatch(warning -> warning.contains("efficiency_upgrade_reduction")),
+            "Every malformed Mana upgrade table must emit an operator-facing warning");
+        require(ConfigValidator.validate(mana, new BalanceConfig(), new QuestsConfig(),
+                new PerformanceConfig(), new PermissionsConfig(), new DatabaseConfig()).isEmpty(),
+            "Repaired Mana upgrade tables must remain valid on repeated validation");
     }
 
     private static void require(boolean condition, String message) {

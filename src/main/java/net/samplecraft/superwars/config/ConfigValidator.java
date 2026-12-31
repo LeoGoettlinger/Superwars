@@ -44,6 +44,14 @@ public final class ConfigValidator {
             warnings.add("lockout_threshold invalid, clamping to 10 or less than maximum Mana.");
             mana.lockoutThreshold = Math.min(10f, mana.baseMaxMana / 2f);
         }
+        mana.poolUpgradeMaxMana = normalizeManaUpgradeArray(mana.poolUpgradeMaxMana,
+            new float[]{100f, 125f, 150f, 200f, 250f, 300f}, 10f, 10_000f,
+            "pool_upgrade_max_mana", warnings);
+        mana.regenUpgradePerSecond = normalizeManaUpgradeArray(mana.regenUpgradePerSecond,
+            new float[]{2f, 3f, 4f, 6f}, 0f, 100f, "regen_upgrade_per_second", warnings);
+        mana.efficiencyUpgradeReduction = normalizeManaUpgradeArray(mana.efficiencyUpgradeReduction,
+            new float[]{0f, 0.08f, 0.16f, 0.26f}, 0f, 0.99f,
+            "efficiency_upgrade_reduction", warnings);
 
         if (quests.dailyQuestCount < 1 || quests.dailyQuestCount > 20) {
             warnings.add("daily_quest_count out of range [1-20], clamping to 4.");
@@ -121,6 +129,24 @@ public final class ConfigValidator {
             SuperwarsMain.LOGGER.info("Superwars config validation passed — all values OK.");
         }
         return warnings;
+    }
+
+    private static float[] normalizeManaUpgradeArray(float[] values, float[] defaults,
+            float minimum, float maximum, String propertyName, List<String> warnings) {
+        float[] normalized = defaults.clone();
+        boolean repaired = values == null || values.length != defaults.length;
+        if (values != null) {
+            int sharedLength = Math.min(values.length, defaults.length);
+            for (int i = 0; i < sharedLength; i++) {
+                if (finiteInRange(values[i], minimum, maximum)) normalized[i] = values[i];
+                else repaired = true;
+            }
+        }
+        if (repaired) {
+            warnings.add(propertyName + " must contain " + defaults.length
+                + " finite values in [" + minimum + "-" + maximum + "]; repairing malformed tiers.");
+        }
+        return normalized;
     }
 
     private static boolean finiteInRange(float value, float minimum, float maximum) {
