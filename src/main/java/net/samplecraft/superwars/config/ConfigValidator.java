@@ -52,6 +52,30 @@ public final class ConfigValidator {
         mana.efficiencyUpgradeReduction = normalizeManaUpgradeArray(mana.efficiencyUpgradeReduction,
             new float[]{0f, 0.08f, 0.16f, 0.26f}, 0f, 0.99f,
             "efficiency_upgrade_reduction", warnings);
+        if (!finiteInRange(mana.regenPauseAfterAbilitySeconds, 0f, 10f)) {
+            warnings.add("regen_pause_after_ability_seconds out of range [0-10], clamping to 2.");
+            mana.regenPauseAfterAbilitySeconds = 2f;
+        }
+        if (!finiteInRange(mana.manaSurgeEventMultiplier, 0f, 100f)) {
+            warnings.add("mana_surge_event_multiplier out of range [0-100], clamping to 5.");
+            mana.manaSurgeEventMultiplier = 5f;
+        }
+        if (!finiteInRange(mana.globalCostMultiplier, 0f, 100f)) {
+            warnings.add("global_cost_multiplier out of range [0-100], clamping to 1.");
+            mana.globalCostMultiplier = 1f;
+        }
+        if (!finiteInRange(mana.quirkCostMultiplier, 0f, 100f)) {
+            warnings.add("quirk_cost_multiplier out of range [0-100], clamping to 1.");
+            mana.quirkCostMultiplier = 1f;
+        }
+        if (!finiteInRange(mana.subAbilityCostMultiplier, 0f, 100f)) {
+            warnings.add("sub_ability_cost_multiplier out of range [0-100], clamping to 1.");
+            mana.subAbilityCostMultiplier = 1f;
+        }
+        if (!finiteInRange(mana.universalAbilityCostMultiplier, 0f, 100f)) {
+            warnings.add("universal_ability_cost_multiplier out of range [0-100], clamping to 1.");
+            mana.universalAbilityCostMultiplier = 1f;
+        }
 
         if (quests.dailyQuestCount < 1 || quests.dailyQuestCount > 20) {
             warnings.add("daily_quest_count out of range [1-20], clamping to 4.");

@@ -20,6 +20,12 @@ public final class ConfigValidatorSelfTest {
         mana.baseRegenPerSecond = 0;
         mana.respawnRestorePercent = 100;
         mana.lockoutThreshold = 0;
+        mana.regenPauseAfterAbilitySeconds = 0;
+        mana.manaSurgeEventMultiplier = 100;
+        mana.globalCostMultiplier = 0;
+        mana.quirkCostMultiplier = 100;
+        mana.subAbilityCostMultiplier = 0;
+        mana.universalAbilityCostMultiplier = 100;
 
         BalanceConfig balance = new BalanceConfig();
         balance.mpRewardMultiplier = 100;
@@ -55,6 +61,12 @@ public final class ConfigValidatorSelfTest {
         mana.baseRegenPerSecond = Float.POSITIVE_INFINITY;
         mana.respawnRestorePercent = -1;
         mana.lockoutThreshold = Float.NaN;
+        mana.regenPauseAfterAbilitySeconds = Float.POSITIVE_INFINITY;
+        mana.manaSurgeEventMultiplier = Float.NaN;
+        mana.globalCostMultiplier = -1f;
+        mana.quirkCostMultiplier = Float.NaN;
+        mana.subAbilityCostMultiplier = 101f;
+        mana.universalAbilityCostMultiplier = Float.NEGATIVE_INFINITY;
 
         BalanceConfig balance = new BalanceConfig();
         balance.mpRewardMultiplier = 0;
@@ -81,8 +93,11 @@ public final class ConfigValidatorSelfTest {
         var warnings = ConfigValidator.validate(mana, balance, quests, performance, permissions, database);
         require(warnings.size() >= 15, "Each malformed group should be reported; got " + warnings.size());
         require(mana.baseMaxMana == 100 && mana.baseRegenPerSecond == 2
-                && mana.respawnRestorePercent == 50 && mana.lockoutThreshold == 10,
-            "Mana values must return to safe defaults, including NaN and infinity");
+                && mana.respawnRestorePercent == 50 && mana.lockoutThreshold == 10
+                && mana.regenPauseAfterAbilitySeconds == 2 && mana.manaSurgeEventMultiplier == 5
+                && mana.globalCostMultiplier == 1 && mana.quirkCostMultiplier == 1
+                && mana.subAbilityCostMultiplier == 1 && mana.universalAbilityCostMultiplier == 1,
+            "All malformed Mana scalars and multipliers must return to safe defaults");
         require(balance.mpRewardMultiplier == 1 && balance.quirkDamageMultiplier == 1
                 && balance.pvpCcDurationMultiplier == 0.5f && balance.cooldownMultiplier == 1,
             "Balance values must return to safe defaults, including NaN and infinity");

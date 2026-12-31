@@ -47,7 +47,7 @@ public class ManaConfig {
     @SerializedName("sleep_restores_mana_full")
     public boolean sleepRestoresManaFull = true;
 
-    /** Mana regen rate multiplier during the Mana Surge server event. Default: 5.0. */
+    /** Mana regen rate multiplier during Mana Surge. Range: 0–100. Default: 5.0. */
     @SerializedName("mana_surge_event_multiplier")
     public float manaSurgeEventMultiplier = 5.0f;
 
@@ -83,19 +83,19 @@ public class ManaConfig {
 
     // ── Cost multipliers ──────────────────────────────────────────────────
 
-    /** Global multiplier applied to ALL Mana costs. Use 0.5 for cheaper abilities. Default: 1.0. */
+    /** Global multiplier applied to ALL Mana costs. Range: 0–100; 0.5 makes abilities cheaper. Default: 1.0. */
     @SerializedName("global_cost_multiplier")
     public float globalCostMultiplier = 1.0f;
 
-    /** Mana cost multiplier for Quirk primary abilities only. Default: 1.0. */
+    /** Mana cost multiplier for Quirk primary abilities only. Range: 0–100. Default: 1.0. */
     @SerializedName("quirk_cost_multiplier")
     public float quirkCostMultiplier = 1.0f;
 
-    /** Mana cost multiplier for Sub-Abilities only. Default: 1.0. */
+    /** Mana cost multiplier for Sub-Abilities only. Range: 0–100. Default: 1.0. */
     @SerializedName("sub_ability_cost_multiplier")
     public float subAbilityCostMultiplier = 1.0f;
 
-    /** Mana cost multiplier for Universal Abilities (Rasengan, Chidori, etc.). Default: 1.0. */
+    /** Mana cost multiplier for Universal Abilities. Range: 0–100. Default: 1.0. */
     @SerializedName("universal_ability_cost_multiplier")
     public float universalAbilityCostMultiplier = 1.0f;
 }
