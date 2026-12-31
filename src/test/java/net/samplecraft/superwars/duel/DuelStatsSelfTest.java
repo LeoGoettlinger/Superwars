@@ -68,9 +68,25 @@ public final class DuelStatsSelfTest {
                 && DuelStats.get(rankedLoser).totalDamage == 6f,
             "Negative and non-finite damage values must not poison stats");
 
-        require(DuelStats.getEloLeaderboard(0).isEmpty(), "Non-positive leaderboard limits should be empty");
-        require(DuelStats.getEloLeaderboard(10).size() == 4,
-            "Leaderboard should include players who have recorded a duel");
+        require(DuelStats.getEloLeaderboard(0).isEmpty() && DuelStats.getEloLeaderboard(-1).isEmpty(),
+            "Non-positive leaderboard limits should be empty");
+        DuelStats.get(UUID.randomUUID()); // A stats record without a duel must stay off the leaderboard.
+        var leaderboard = DuelStats.getEloLeaderboard(10);
+        require(leaderboard.size() == 4,
+            "Leaderboard should include played players and exclude untouched stats records");
+        require(leaderboard.getFirst().getKey().equals(rankedWinner)
+                && leaderboard.getLast().getKey().equals(rankedLoser),
+            "Leaderboard entries should be ordered by descending ELO");
+        require(DuelStats.getEloLeaderboard(1).size() == 1
+                && DuelStats.getEloLeaderboard(1).getFirst().getKey().equals(rankedWinner),
+            "Leaderboard limit should return only the highest-ranked players");
+
+        casualWinStats.elo = Integer.MAX_VALUE;
+        casualLossStats.elo = Integer.MIN_VALUE;
+        leaderboard = DuelStats.getEloLeaderboard(10);
+        require(leaderboard.getFirst().getKey().equals(casualWinner)
+                && leaderboard.getLast().getKey().equals(casualLoser),
+            "Leaderboard ordering must remain correct at integer ELO extremes");
 
         casualWinStats.wins = Integer.MAX_VALUE;
         casualWinStats.losses = Integer.MAX_VALUE;
