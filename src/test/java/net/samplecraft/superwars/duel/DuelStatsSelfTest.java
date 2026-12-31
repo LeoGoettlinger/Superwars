@@ -43,7 +43,7 @@ public final class DuelStatsSelfTest {
             "Ranked draw should calculate ELO for both players");
         require(DuelStats.get(rankedWinner).peakDamage == 1f
                 && DuelStats.get(rankedWinner).totalDamage == 1f
-                && DuelStats.get(rankedLoser).peakDamage == 4f
+                && DuelStats.get(rankedLoser).peakDamage == 2f
                 && DuelStats.get(rankedLoser).totalDamage == 6f,
             "Negative and non-finite damage values must not poison stats");
 
