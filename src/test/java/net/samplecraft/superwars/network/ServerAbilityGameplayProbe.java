@@ -289,8 +289,11 @@ public final class ServerAbilityGameplayProbe {
     }
 
     private static void verifyPlayerStatsDirtyFlush(MinecraftServer server) {
-        UUID playerId = UUID.randomUUID();
+        ServerPlayer damageSource = fakePlayer(server.overworld(), "player-stats-dirty-flush-probe");
+        damageSource.setPos(400.5, 64.0, 400.5);
+        UUID playerId = damageSource.getUUID();
         String uuid = playerId.toString();
+        LivingEntity target = spawnCombatProbeTarget(server.overworld(), damageSource);
         net.samplecraft.superwars.stats.PlayerStatsManager.onMobKill(playerId);
         net.samplecraft.superwars.stats.PlayerStatsManager.flushAll(server);
         require(net.samplecraft.superwars.database.PlayerStatsTable.get(uuid).isEmpty(),
@@ -301,7 +304,10 @@ public final class ServerAbilityGameplayProbe {
             .orElseThrow(() -> new AssertionError("Stats probe row must exist before retrying dirty counters"));
 
         net.samplecraft.superwars.stats.PlayerStatsManager.onQuirkAssigned(playerId);
-        net.samplecraft.superwars.stats.PlayerStatsManager.onDamageDealt(playerId, 2.5f);
+        float targetHealthBefore = target.getHealth();
+        CombatUtil.dealDamage(target, damageSource, 2.5f);
+        require(target.getHealth() < targetHealthBefore,
+            "CombatUtil must apply probe damage before it can be counted in player stats");
         net.samplecraft.superwars.stats.PlayerStatsManager.onDamageDealt(playerId, 0.04f);
         net.samplecraft.superwars.stats.PlayerStatsManager.onDamageDealt(playerId, Float.NaN);
         net.samplecraft.superwars.stats.PlayerStatsManager.onDamageDealt(playerId, -1f);
@@ -329,6 +335,9 @@ public final class ServerAbilityGameplayProbe {
             require(delete.executeUpdate() == 1, "The temporary stats probe row must be cleaned up");
         } catch (java.sql.SQLException e) {
             throw new AssertionError("Could not remove the temporary player-stats probe row", e);
+        } finally {
+            target.discard();
+            damageSource.discard();
         }
         SuperwarsMain.LOGGER.info("[CI gameplay] Player-stat dirty counters flushed, retried, and verified in the active database.");
     }

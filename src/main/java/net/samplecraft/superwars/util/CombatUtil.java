@@ -22,10 +22,17 @@ public class CombatUtil {
 
     /** Deal custom Quirk damage (bypasses vanilla damage source for display only). */
     public static void dealDamage(LivingEntity target, ServerPlayer source, float hearts) {
-        if (target == source) return; // no self-damage
-        target.hurt(
+        if (target == source || !Float.isFinite(hearts) || hearts <= 0) return; // no self-damage/invalid damage
+        float healthBefore = target.getHealth();
+        boolean applied = target.hurt(
             source.level().damageSources().playerAttack(source), hearts * 2f  // 1 heart = 2 damage
         );
+        if (applied) {
+            float actualHearts = Math.max(0f, healthBefore - target.getHealth()) / 2f;
+            if (actualHearts > 0) {
+                net.samplecraft.superwars.stats.PlayerStatsManager.onDamageDealt(source.getUUID(), actualHearts);
+            }
+        }
     }
 
     /** Knockback a target away from a source point. */
