@@ -13,6 +13,15 @@ public final class DuelChallengeTrackerSelfTest {
         UUID thirdPlayer = UUID.randomUUID();
         UUID fourthPlayer = UUID.randomUUID();
 
+        require(!tracker.issue(null, defender, DuelManager.DuelMode.CASUAL, 0, 0, 600),
+            "A challenge without a challenger must be rejected");
+        require(!tracker.issue(challenger, null, DuelManager.DuelMode.CASUAL, 0, 0, 600),
+            "A challenge without a defender must be rejected");
+        require(!tracker.issue(challenger, defender, DuelManager.DuelMode.CASUAL, 0, 0, 0),
+            "A challenge must have a positive lifetime");
+        require(!tracker.issue(challenger, defender, DuelManager.DuelMode.CASUAL, -1, 0, 600),
+            "A challenge cannot carry a negative wager");
+
         require(tracker.issue(challenger, defender, DuelManager.DuelMode.BET, 75, 100, 600),
             "A valid bet challenge should be queued");
         require(!tracker.issue(challenger, thirdPlayer, DuelManager.DuelMode.CASUAL, 0, 101, 600),
@@ -59,6 +68,23 @@ public final class DuelChallengeTrackerSelfTest {
                 Long.MAX_VALUE - 1, 10), "Deadline arithmetic must safely handle near-overflow ticks");
         require(overflowTracker.accept(defender, Long.MAX_VALUE - 1).isPresent(),
             "An overflow-safe challenge deadline should remain valid before Long.MAX_VALUE");
+
+        DuelChallengeTracker sweepTracker = new DuelChallengeTracker();
+        require(sweepTracker.issue(thirdPlayer, fourthPlayer, DuelManager.DuelMode.RANKED, 0, 40, 5),
+            "A separate challenge should be available for expiry-sweeper coverage");
+        require(sweepTracker.expire(44).isEmpty() && sweepTracker.hasPlayer(thirdPlayer),
+            "The expiry sweeper must preserve a challenge before its deadline");
+        var swept = sweepTracker.expire(45);
+        require(swept.size() == 1 && swept.getFirst().challengerId().equals(thirdPlayer)
+                && swept.getFirst().defenderId().equals(fourthPlayer)
+                && !sweepTracker.hasPlayer(thirdPlayer) && !sweepTracker.hasPlayer(fourthPlayer),
+            "The expiry sweeper must return expired metadata and release both participants");
+
+        require(sweepTracker.issue(thirdPlayer, fourthPlayer, DuelManager.DuelMode.CASUAL, 0, 50, 5),
+            "A swept participant should be free to challenge again");
+        sweepTracker.clear();
+        require(!sweepTracker.hasPlayer(thirdPlayer) && !sweepTracker.hasPlayer(fourthPlayer),
+            "Clearing the tracker must release every pending participant");
 
         System.out.println("PASS: duel challenges preserve mode/stake, enforce exclusivity, expire, and clean up");
     }
