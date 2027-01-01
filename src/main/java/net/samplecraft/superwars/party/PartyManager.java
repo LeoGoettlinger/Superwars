@@ -60,9 +60,9 @@ import java.util.stream.Collectors;
 public class PartyManager {
 
     // ── Constants ──────────────────────────────────────────────────────────
-    private static final int INVITE_EXPIRE_TICKS     = 20 * 60; // 60 seconds
-    private static final int OFFLINE_EXPIRE_TICKS    = 20 * 60 * 5; // 5 minutes
-    private static final int PARTY_CHAT_COOLDOWN_MS  = 500; // 0.5s anti-spam
+    private static final int DEFAULT_INVITE_EXPIRE_SECONDS = 60;
+    private static final int DEFAULT_OFFLINE_GRACE_MINUTES = 5;
+    private static final int DEFAULT_CHAT_COOLDOWN_MS = 500;
 
     // ── Party record ───────────────────────────────────────────────────────
     public static class Party {
@@ -81,7 +81,7 @@ public class PartyManager {
             memberNames.put(leaderUuid, leaderName);
         }
 
-        public boolean isFull()         { return members.size() >= SuperwarsConfig.get().maxPartySize; }
+        public boolean isFull()         { return members.size() >= maxPartySize(); }
         public boolean isLeader(UUID u) { return leaderUuid.equals(u); }
         public boolean isMember(UUID u) { return members.contains(u); }
         public int size()               { return members.size(); }
@@ -123,12 +123,56 @@ public class PartyManager {
     private static Path dataFile;
     private static MinecraftServer serverRef;
 
+    private static PartyConfig partyConfig() {
+        return ConfigManager.getParty();
+    }
+
+    private static int maxPartySize() {
+        PartyConfig config = partyConfig();
+        int configured = config != null ? config.maxPartySize : SuperwarsConfig.get().maxPartySize;
+        return configured >= 2 && configured <= 16 ? configured : 4;
+    }
+
+    private static int inviteExpireSeconds() {
+        PartyConfig config = partyConfig();
+        int seconds = config != null ? config.inviteExpireSeconds : DEFAULT_INVITE_EXPIRE_SECONDS;
+        return seconds >= 1 && seconds <= 3_600 ? seconds : DEFAULT_INVITE_EXPIRE_SECONDS;
+    }
+
+    private static int inviteExpireTicks() {
+        return inviteExpireSeconds() * 20;
+    }
+
+    private static int offlineExpireTicks() {
+        PartyConfig config = partyConfig();
+        int minutes = config != null ? config.offlineGraceMinutes : DEFAULT_OFFLINE_GRACE_MINUTES;
+        if (minutes < 1 || minutes > 1_440) minutes = DEFAULT_OFFLINE_GRACE_MINUTES;
+        return minutes * 60 * 20;
+    }
+
+    private static long chatCooldownNanos() {
+        PartyConfig config = partyConfig();
+        int milliseconds = config != null ? config.partyChatCooldownMs : DEFAULT_CHAT_COOLDOWN_MS;
+        if (milliseconds < 0 || milliseconds > 60_000) milliseconds = DEFAULT_CHAT_COOLDOWN_MS;
+        return milliseconds * 1_000_000L;
+    }
+
+    private static boolean partyPersistenceEnabled() {
+        PartyConfig config = partyConfig();
+        return config == null || config.persistentParties;
+    }
+
+    private static boolean sharedManaEnabled() {
+        PartyConfig config = partyConfig();
+        return config == null || config.sharedManaModeEnabled;
+    }
+
     public static void init(MinecraftServer server) {
         clearAllState();
         serverRef = server;
         dataFile  = server.getWorldPath(net.minecraft.world.level.storage.LevelResource.ROOT)
             .resolve("data").resolve("superwars_parties.nbt");
-        load(server);
+        if (partyPersistenceEnabled()) load(server);
     }
 
     // ══════════════════════════════════════════════════════════════════════
@@ -164,25 +208,27 @@ public class PartyManager {
             leader.sendSystemMessage(Component.literal("§cYou are not in a party! Use §f/party create §cfirst.")); return false; }
 
         Party party = PARTIES.get(partyId);
-        if (!party.isLeader(leader.getUUID())) {
+        PartyConfig config = partyConfig();
+        if (!party.isLeader(leader.getUUID()) && (config == null || !config.anyMemberCanInvite)) {
             leader.sendSystemMessage(Component.literal("§cOnly the party leader can invite players.")); return false; }
         if (party.isFull()) {
-            leader.sendSystemMessage(Component.literal("§cParty is full! (Max " + SuperwarsConfig.get().maxPartySize + " members)")); return false; }
+            leader.sendSystemMessage(Component.literal("§cParty is full! (Max " + maxPartySize() + " members)")); return false; }
         if (PLAYER_PARTY.containsKey(invitee.getUUID())) {
             leader.sendSystemMessage(Component.literal("§c" + invitee.getName().getString() + " is already in a party.")); return false; }
         if (PENDING_INVITE.containsKey(invitee.getUUID())) {
             leader.sendSystemMessage(Component.literal("§c" + invitee.getName().getString() + " already has a pending invite.")); return false; }
 
         PENDING_INVITE.put(invitee.getUUID(), partyId);
-        INVITE_TICKS.put(invitee.getUUID(), INVITE_EXPIRE_TICKS);
+        INVITE_TICKS.put(invitee.getUUID(), inviteExpireTicks());
 
-        leader.sendSystemMessage(Component.literal("§aInvite sent to §f" + invitee.getName().getString() + "§a! (60s)"));
+        leader.sendSystemMessage(Component.literal("§aInvite sent to §f" + invitee.getName().getString()
+            + "§a! (" + inviteExpireSeconds() + "s)"));
         invitee.sendSystemMessage(Component.literal(
             "\n§6§l⚡ PARTY INVITE ⚡\n" +
             "§e" + leader.getName().getString() + " §7invites you to their party!\n" +
-            "§7Members: §f" + party.size() + "§7/§f" + SuperwarsConfig.get().maxPartySize + "\n" +
+            "§7Members: §f" + party.size() + "§7/§f" + maxPartySize() + "\n" +
             "§7MP Bonus: §a+" + party.mpBonusPercentForSize(party.size() + 1) + "%\n" +
-            "§7Type §f/party accept §7to join. §8(60s)"), false);
+            "§7Type §f/party accept §7to join. §8(" + inviteExpireSeconds() + "s)"), false);
         SoundUtil.questComplete(invitee);
         return true;
     }
@@ -209,7 +255,7 @@ public class PartyManager {
 
         // Notify all current members
         broadcastParty(party, "§e" + player.getName().getString() + " §7joined the party! §8(" +
-            party.size() + "/" + SuperwarsConfig.get().maxPartySize + ")", server);
+            party.size() + "/" + maxPartySize() + ")", server);
 
         // Show party info to joiner
         player.sendSystemMessage(Component.literal(
@@ -328,7 +374,7 @@ public class PartyManager {
 
         StringBuilder sb = new StringBuilder(
             "§6§l━━━━━━ ⚡ Party (" + party.size() + "/" +
-            SuperwarsConfig.get().maxPartySize + ") ━━━━━━\n");
+            maxPartySize() + ") ━━━━━━\n");
 
         party.members.forEach(uuid -> {
             boolean isLeader = party.isLeader(uuid);
@@ -376,11 +422,16 @@ public class PartyManager {
         if (partyId == null) {
             sender.sendSystemMessage(Component.literal("§cYou are not in a party!")); return false; }
 
-        // Anti-spam
-        long now = System.currentTimeMillis();
-        long last = CHAT_COOLDOWN.getOrDefault(sender.getUUID(), 0L);
-        if (now - last < PARTY_CHAT_COOLDOWN_MS) {
-            sender.sendSystemMessage(Component.literal("§cPlease wait before chatting again.")); return false; }
+        // Anti-spam uses a monotonic clock so wall-clock adjustments cannot bypass the cooldown.
+        long now = System.nanoTime();
+        Long last = CHAT_COOLDOWN.get(sender.getUUID());
+        long cooldown = chatCooldownNanos();
+        if (last != null) {
+            long elapsed = now - last;
+            if (elapsed < 0 || elapsed < cooldown) {
+                sender.sendSystemMessage(Component.literal("§cPlease wait before chatting again.")); return false;
+            }
+        }
         CHAT_COOLDOWN.put(sender.getUUID(), now);
 
         Party party = PARTIES.get(partyId);
@@ -394,6 +445,11 @@ public class PartyManager {
     // ══════════════════════════════════════════════════════════════════════
 
     public static boolean tp(ServerPlayer player, String targetName, MinecraftServer server) {
+        PartyConfig config = partyConfig();
+        if (config != null && !config.partyTpEnabled) {
+            player.sendSystemMessage(Component.literal("§cParty teleport is disabled on this server."));
+            return false;
+        }
         UUID partyId = PLAYER_PARTY.get(player.getUUID());
         if (partyId == null) { player.sendSystemMessage(Component.literal("§cYou are not in a party!")); return false; }
         Party party = PARTIES.get(partyId);
@@ -423,6 +479,10 @@ public class PartyManager {
     // ══════════════════════════════════════════════════════════════════════
 
     public static void toggleSharedMana(ServerPlayer leader, MinecraftServer server) {
+        if (!sharedManaEnabled()) {
+            leader.sendSystemMessage(Component.literal("§cShared Mana Mode is disabled on this server."));
+            return;
+        }
         UUID partyId = PLAYER_PARTY.get(leader.getUUID());
         if (partyId == null) { leader.sendSystemMessage(Component.literal("§cYou are not in a party!")); return; }
         Party party = PARTIES.get(partyId);
@@ -433,6 +493,7 @@ public class PartyManager {
         String state = party.sharedManaMode ? "§aON" : "§cOFF";
         broadcastParty(party, "§bShared Mana Mode: " + state +
             (party.sharedManaMode ? "\n§7All party members share a combined Mana pool." : ""), server);
+        save();
     }
 
     // ══════════════════════════════════════════════════════════════════════
@@ -453,6 +514,7 @@ public class PartyManager {
         // Tick offline member cleanup + shared mana sync
         PARTIES.forEach((partyId, party) -> {
             tickOfflineMembers(party, serverRef);
+            if (!sharedManaEnabled()) party.sharedManaMode = false;
             if (party.sharedManaMode) tickSharedMana(party, serverRef);
         });
     }
@@ -464,7 +526,7 @@ public class PartyManager {
             if (p == null) {
                 // Offline — increment offline timer
                 int offTicks = party.offlineTicks.merge(uuid, 1, Integer::sum);
-                if (offTicks >= OFFLINE_EXPIRE_TICKS) toRemove.add(uuid);
+                if (offTicks >= offlineExpireTicks()) toRemove.add(uuid);
             } else {
                 party.offlineTicks.remove(uuid);
             }
@@ -498,9 +560,18 @@ public class PartyManager {
         }
         if (manaComps.isEmpty()) return;
 
-        float total = (float) manaComps.stream().mapToDouble(ManaComponent::getCurrentMana).sum();
-        float share = total / manaComps.size();
-        manaComps.forEach(mc -> mc.restoreToPercent(share / mc.getMaxMana()));
+        float[] maximums = new float[manaComps.size()];
+        double total = 0d;
+        for (int i = 0; i < manaComps.size(); i++) {
+            ManaComponent component = manaComps.get(i);
+            maximums[i] = component.getMaxMana();
+            float current = component.getCurrentMana();
+            if (Float.isFinite(current) && current > 0f) total += current;
+        }
+        float[] shares = SharedManaPolicy.distribute(total, maximums);
+        for (int i = 0; i < manaComps.size(); i++) {
+            manaComps.get(i).syncSharedMana(shares[i]);
+        }
     }
 
     // ══════════════════════════════════════════════════════════════════════
@@ -542,6 +613,14 @@ public class PartyManager {
     // ══════════════════════════════════════════════════════════════════════
     //  UTILITIES
     // ══════════════════════════════════════════════════════════════════════
+
+    /** Clear connection-scoped state without removing the member from their persistent party. */
+    public static void onPlayerDisconnect(UUID playerId) {
+        if (playerId == null) return;
+        PENDING_INVITE.remove(playerId);
+        INVITE_TICKS.remove(playerId);
+        CHAT_COOLDOWN.remove(playerId);
+    }
 
     public static boolean isInParty(UUID uuid) { return PLAYER_PARTY.containsKey(uuid); }
 
@@ -594,7 +673,7 @@ public class PartyManager {
     // ══════════════════════════════════════════════════════════════════════
 
     private static void save() {
-        if (dataFile == null) return;
+        if (dataFile == null || !partyPersistenceEnabled()) return;
         try {
             Files.createDirectories(dataFile.getParent());
             CompoundTag root = new CompoundTag();

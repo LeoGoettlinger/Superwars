@@ -138,6 +138,16 @@ public class ManaComponent {
         lockedOut   = false;
     }
 
+    /** Synchronize shared-pool Mana without bypassing the depletion lockout. */
+    public void syncSharedMana(float amount) {
+        currentMana = Float.isFinite(amount) ? Math.max(0f, Math.min(maxMana, amount)) : 0f;
+        ManaConfig config = ConfigManager.getMana();
+        float threshold = config != null && Float.isFinite(config.lockoutThreshold)
+            ? Math.max(0f, config.lockoutThreshold) : 10f;
+        if (lockedOut && currentMana >= threshold) lockedOut = false;
+        if (!lockedOut && currentMana <= 0f) lockedOut = true;
+    }
+
     public void restoreFull() { currentMana = maxMana; lockedOut = false; }
 
     // ── Upgrade methods ───────────────────────────────────────────────────

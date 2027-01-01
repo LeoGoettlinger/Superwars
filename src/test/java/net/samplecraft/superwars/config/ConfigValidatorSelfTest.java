@@ -11,6 +11,7 @@ public final class ConfigValidatorSelfTest {
         verifiesInvalidPermissionOverridesAreRemoved();
         verifiesMissingPermissionOverrideMapIsRecovered();
         verifiesMalformedManaUpgradeTablesAreRepaired();
+        verifiesPartySettingsAreValidated();
         System.out.println("PASS: config validation accepts documented boundaries and repairs malformed values");
     }
 
@@ -201,6 +202,48 @@ public final class ConfigValidatorSelfTest {
         require(ConfigValidator.validate(mana, new BalanceConfig(), new QuestsConfig(),
                 new PerformanceConfig(), new PermissionsConfig(), new DatabaseConfig()).isEmpty(),
             "Repaired Mana upgrade tables must remain valid on repeated validation");
+    }
+
+    private static void verifiesPartySettingsAreValidated() {
+        PartyConfig party = new PartyConfig();
+        party.maxPartySize = 2;
+        party.inviteExpireSeconds = 1;
+        party.offlineGraceMinutes = 1;
+        party.mpBonusPercentPerMember = 0;
+        party.maxMpBonusPercent = 0;
+        party.partyChatCooldownMs = 0;
+        require(ConfigValidator.validate(new ManaConfig(), new BalanceConfig(), new QuestsConfig(),
+                new PerformanceConfig(), new PermissionsConfig(), new DatabaseConfig(), party).isEmpty(),
+            "Documented party setting lower bounds must be accepted");
+
+        party.maxPartySize = 1;
+        party.inviteExpireSeconds = 0;
+        party.offlineGraceMinutes = Integer.MAX_VALUE;
+        party.mpBonusPercentPerMember = -1;
+        party.maxMpBonusPercent = 501;
+        party.partyChatCooldownMs = -1;
+
+        var warnings = ConfigValidator.validate(new ManaConfig(), new BalanceConfig(), new QuestsConfig(),
+            new PerformanceConfig(), new PermissionsConfig(), new DatabaseConfig(), party);
+        require(warnings.size() >= 6,
+            "Every out-of-range party setting should emit an operator warning: " + warnings);
+        require(party.maxPartySize == 4 && party.inviteExpireSeconds == 60
+                && party.offlineGraceMinutes == 5 && party.mpBonusPercentPerMember == 15
+                && party.maxMpBonusPercent == 75 && party.partyChatCooldownMs == 500,
+            "Invalid party settings must be normalized to safe defaults");
+        require(ConfigValidator.validate(new ManaConfig(), new BalanceConfig(), new QuestsConfig(),
+                new PerformanceConfig(), new PermissionsConfig(), new DatabaseConfig(), party).isEmpty(),
+            "Normalized party settings must remain valid on subsequent validation");
+
+        party.maxPartySize = 16;
+        party.inviteExpireSeconds = 3_600;
+        party.offlineGraceMinutes = 1_440;
+        party.mpBonusPercentPerMember = 100;
+        party.maxMpBonusPercent = 500;
+        party.partyChatCooldownMs = 60_000;
+        require(ConfigValidator.validate(new ManaConfig(), new BalanceConfig(), new QuestsConfig(),
+                new PerformanceConfig(), new PermissionsConfig(), new DatabaseConfig(), party).isEmpty(),
+            "Documented party setting upper bounds must be accepted");
     }
 
     private static void require(boolean condition, String message) {

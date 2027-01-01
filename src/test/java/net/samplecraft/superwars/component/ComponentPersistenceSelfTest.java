@@ -14,6 +14,7 @@ public final class ComponentPersistenceSelfTest {
         verifiesMagicPointBalanceBounds();
         verifiesMalformedManaSnapshotsAreSafe();
         verifiesManaNormalizationBoundaries();
+        verifiesSharedManaRespectsDepletionLockout();
         System.out.println("PASS: component persistence preserves durable state, resets transient state, and normalizes malformed bounds");
     }
 
@@ -154,6 +155,22 @@ public final class ComponentPersistenceSelfTest {
                 && hardFallbacks.regenPerSecond() == 2f
                 && hardFallbacks.efficiencyModifier() == 0.5f,
             "Invalid configured defaults must fall back to deterministic built-in Mana values");
+    }
+
+    private static void verifiesSharedManaRespectsDepletionLockout() {
+        ManaComponent component = new ManaComponent(null);
+        float threshold = ConfigManager.getMana() != null
+            ? ConfigManager.getMana().lockoutThreshold : 10f;
+        component.syncSharedMana(0f);
+        require(component.isLockedOut(), "An empty shared Mana allocation must preserve depletion lockout");
+        if (threshold > 0f) {
+            component.syncSharedMana(threshold / 2f);
+            require(component.isLockedOut(), "Below-threshold shared Mana must not clear an existing lockout");
+            component.syncSharedMana(threshold);
+        } else {
+            component.syncSharedMana(1f);
+        }
+        require(!component.isLockedOut(), "Shared Mana at the configured recovery threshold must clear lockout");
     }
 
     private static void require(boolean condition, String message) {

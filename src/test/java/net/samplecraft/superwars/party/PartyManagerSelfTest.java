@@ -21,6 +21,17 @@ public final class PartyManagerSelfTest {
                 && PartyBonusPolicy.multiplier(4, 15, -1) == 1f,
             "Invalid negative bonus settings must never reduce MP rewards");
 
+        float[] balanced = SharedManaPolicy.distribute(50d, new float[]{100f, 100f});
+        require(Math.abs(balanced[0] - 25f) < 0.001f && Math.abs(balanced[1] - 25f) < 0.001f,
+            "Shared Mana should be distributed evenly when pool capacities match");
+        float[] unequal = SharedManaPolicy.distribute(400d, new float[]{100f, 300f});
+        require(Math.abs(unequal[0] - 100f) < 0.001f && Math.abs(unequal[1] - 300f) < 0.001f
+                && Math.abs(unequal[0] + unequal[1] - 400f) < 0.001f,
+            "Shared Mana distribution must conserve the pool when member capacities differ");
+        float[] bounded = SharedManaPolicy.distribute(1_000d, new float[]{10f, 20f});
+        require(bounded[0] == 10f && bounded[1] == 20f,
+            "Shared Mana must never exceed aggregate member capacity");
+
         UUID leader = UUID.randomUUID();
         UUID offlineMember = UUID.randomUUID();
         PartyManager.Party party = new PartyManager.Party(leader, "Leader");

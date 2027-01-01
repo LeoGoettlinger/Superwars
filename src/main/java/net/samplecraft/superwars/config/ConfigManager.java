@@ -92,7 +92,7 @@ public class ConfigManager {
         balance     = load("balance",      BalanceConfig.class,     new BalanceConfig());
         permissions = load("permissions",  PermissionsConfig.class, new PermissionsConfig());
 
-        ConfigValidator.validate(mana, balance, quests, performance, permissions, database);
+        ConfigValidator.validate(mana, balance, quests, performance, permissions, database, party);
         // Persist normalized values so bad settings are not reintroduced on every restart.
         save("database", database);
         save("mana", mana);
@@ -100,6 +100,7 @@ public class ConfigManager {
         save("balance", balance);
         save("performance", performance);
         save("permissions", permissions);
+        save("party", party);
 
         SuperwarsMain.LOGGER.info("[Superwars] All 12 configs loaded from {}", CONFIG_DIR);
     }

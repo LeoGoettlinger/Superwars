@@ -17,6 +17,12 @@ public final class ConfigValidator {
     public static List<String> validate(ManaConfig mana, BalanceConfig balance, QuestsConfig quests,
                                         PerformanceConfig performance, PermissionsConfig permissions,
                                         DatabaseConfig database) {
+        return validate(mana, balance, quests, performance, permissions, database, new PartyConfig());
+    }
+
+    public static List<String> validate(ManaConfig mana, BalanceConfig balance, QuestsConfig quests,
+                                        PerformanceConfig performance, PermissionsConfig permissions,
+                                        DatabaseConfig database, PartyConfig party) {
         List<String> warnings = new ArrayList<>();
 
         if (database.type == null || !Set.of("sqlite", "mysql", "mariadb")
@@ -25,6 +31,35 @@ public final class ConfigValidator {
             database.type = "sqlite";
         } else {
             database.type = database.type.toLowerCase(Locale.ROOT);
+        }
+
+        if (party == null) {
+            warnings.add("party config is missing; using safe party defaults.");
+            party = new PartyConfig();
+        }
+        if (party.maxPartySize < 2 || party.maxPartySize > 16) {
+            warnings.add("max_party_size out of range [2-16], defaulting to 4.");
+            party.maxPartySize = 4;
+        }
+        if (party.inviteExpireSeconds < 1 || party.inviteExpireSeconds > 3_600) {
+            warnings.add("invite_expire_seconds out of range [1-3600], defaulting to 60.");
+            party.inviteExpireSeconds = 60;
+        }
+        if (party.offlineGraceMinutes < 1 || party.offlineGraceMinutes > 1_440) {
+            warnings.add("offline_grace_minutes out of range [1-1440], defaulting to 5.");
+            party.offlineGraceMinutes = 5;
+        }
+        if (party.mpBonusPercentPerMember < 0 || party.mpBonusPercentPerMember > 100) {
+            warnings.add("mp_bonus_percent_per_member out of range [0-100], defaulting to 15.");
+            party.mpBonusPercentPerMember = 15;
+        }
+        if (party.maxMpBonusPercent < 0 || party.maxMpBonusPercent > 500) {
+            warnings.add("max_mp_bonus_percent out of range [0-500], defaulting to 75.");
+            party.maxMpBonusPercent = 75;
+        }
+        if (party.partyChatCooldownMs < 0 || party.partyChatCooldownMs > 60_000) {
+            warnings.add("party_chat_cooldown_ms out of range [0-60000], defaulting to 500.");
+            party.partyChatCooldownMs = 500;
         }
 
         if (!finiteInRange(mana.baseMaxMana, 10, 10_000)) {

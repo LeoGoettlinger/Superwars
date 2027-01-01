@@ -126,6 +126,7 @@ public class SuperwarsMain implements ModInitializer {
         ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
             var player = handler.player;
             net.samplecraft.superwars.duel.DuelManager.onPlayerDisconnect(player, server);
+            net.samplecraft.superwars.party.PartyManager.onPlayerDisconnect(player.getUUID());
             QuirkDataPersistence.save(server, player);
             QuestPersistence.save(server, player);
             PlayerStatsManager.onPlayerLeave(player, server); // Final DB flush
