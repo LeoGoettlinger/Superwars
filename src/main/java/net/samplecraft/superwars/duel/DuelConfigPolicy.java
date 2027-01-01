@@ -32,4 +32,12 @@ final class DuelConfigPolicy {
                 && configuredThreshold >= 0f && configuredThreshold <= 1_000f
             ? configuredThreshold : 4f;
     }
+
+    static boolean isolateDamage(net.samplecraft.superwars.config.DuelsConfig config) {
+        return config == null || config.isolateDuelDamage;
+    }
+
+    static boolean broadcastResults(net.samplecraft.superwars.config.DuelsConfig config) {
+        return config == null || config.broadcastResults;
+    }
 }

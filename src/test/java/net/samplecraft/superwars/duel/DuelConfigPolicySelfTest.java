@@ -27,6 +27,15 @@ public final class DuelConfigPolicySelfTest {
                 && DuelConfigPolicy.defeatHealthThreshold(Float.NaN) == 4f
                 && DuelConfigPolicy.defeatHealthThreshold(-1f) == 4f,
             "Defeat threshold must honor valid settings and recover from malformed values");
+        var duelConfig = new net.samplecraft.superwars.config.DuelsConfig();
+        require(DuelConfigPolicy.isolateDamage(duelConfig)
+                && DuelConfigPolicy.broadcastResults(duelConfig),
+            "Missing or default duel config must preserve safe combat and broadcast defaults");
+        duelConfig.isolateDuelDamage = false;
+        duelConfig.broadcastResults = false;
+        require(!DuelConfigPolicy.isolateDamage(duelConfig)
+                && !DuelConfigPolicy.broadcastResults(duelConfig),
+            "Duel damage isolation and result broadcasting settings must be honored");
         System.out.println("PASS: duel runtime config boundaries are enforced");
     }
 

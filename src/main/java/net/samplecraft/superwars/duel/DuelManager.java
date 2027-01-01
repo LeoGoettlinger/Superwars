@@ -520,7 +520,10 @@ public class DuelManager {
         if (duel.mode == DuelMode.RANKED) {
             broadcastMsg += " §d[RANKED]";
         }
-        server.getPlayerList().broadcastSystemMessage(Component.literal(broadcastMsg), false);
+        if (DuelConfigPolicy.broadcastResults(
+                net.samplecraft.superwars.config.ConfigManager.getDuels())) {
+            server.getPlayerList().broadcastSystemMessage(Component.literal(broadcastMsg), false);
+        }
 
         // ELO changes only in ranked duels.
         if (duel.mode == DuelMode.RANKED) {
@@ -568,8 +571,12 @@ public class DuelManager {
             p1IsChallenger ? duel.defenderPeakDmg : duel.challengerPeakDmg,
             p1IsChallenger ? duel.challengerTotalDmg : duel.defenderTotalDmg,
             p1IsChallenger ? duel.defenderTotalDmg : duel.challengerTotalDmg);
-        server.getPlayerList().broadcastSystemMessage(Component.literal(
-            "§6⚔ Duel Draw: §f" + p1.getName().getString() + " §6vs §f" + p2.getName().getString() + " §8(" + reason + ")"), false);
+        if (DuelConfigPolicy.broadcastResults(
+                net.samplecraft.superwars.config.ConfigManager.getDuels())) {
+            server.getPlayerList().broadcastSystemMessage(Component.literal(
+                "§6⚔ Duel Draw: §f" + p1.getName().getString() + " §6vs §f" +
+                    p2.getName().getString() + " §8(" + reason + ")"), false);
+        }
         restoreSpectators(duel, server);
     }
 
@@ -597,6 +604,8 @@ public class DuelManager {
      */
     public static boolean handleDuelDamage(ServerPlayer attacker,
                                             ServerPlayer victim, float amount) {
+        if (!DuelConfigPolicy.isolateDamage(
+                net.samplecraft.superwars.config.ConfigManager.getDuels())) return true;
         boolean attackerInDuel = isInDuel(attacker.getUUID());
         boolean victimInDuel   = isInDuel(victim.getUUID());
 
