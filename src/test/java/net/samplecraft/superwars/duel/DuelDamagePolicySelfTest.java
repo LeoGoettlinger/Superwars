@@ -29,7 +29,29 @@ public final class DuelDamagePolicySelfTest {
         expect(true, true, true, true, false, false, Float.POSITIVE_INFINITY,
             "Infinite damage must not be treated as a duel hit");
 
-        System.out.println("PASS: duel damage policy permits only valid active-opponent hits");
+        DuelDamagePolicy.DamageTotals totals = DuelDamagePolicy.afterAppliedHit(0f, 0f, 10f);
+        require(totals.peakHearts() == 5f && totals.totalHearts() == 5f,
+            "Applied damage should be converted from health points to hearts");
+        totals = DuelDamagePolicy.afterAppliedHit(totals.peakHearts(), totals.totalHearts(), 4f);
+        require(totals.peakHearts() == 5f && totals.totalHearts() == 7f,
+            "Peak damage should retain the largest hit while total damage accumulates");
+        for (float invalid : new float[]{0f, -1f, Float.NaN, Float.POSITIVE_INFINITY}) {
+            DuelDamagePolicy.DamageTotals unchanged = DuelDamagePolicy.afterAppliedHit(
+                totals.peakHearts(), totals.totalHearts(), invalid);
+            require(unchanged.equals(totals), "Invalid applied hits must not change duel damage totals");
+        }
+
+        DuelDamagePolicy.DamageTotals huge = DuelDamagePolicy.afterAppliedHit(0f, 0f, Float.MAX_VALUE);
+        huge = DuelDamagePolicy.afterAppliedHit(huge.peakHearts(), huge.totalHearts(), Float.MAX_VALUE);
+        huge = DuelDamagePolicy.afterAppliedHit(huge.peakHearts(), huge.totalHearts(), Float.MAX_VALUE);
+        require(Float.isFinite(huge.totalHearts()) && huge.totalHearts() == Float.MAX_VALUE,
+            "Repeated extreme applied hits must saturate the total instead of overflowing");
+        DuelDamagePolicy.DamageTotals sanitized = DuelDamagePolicy.afterAppliedHit(
+            Float.NaN, -2f, Float.NaN);
+        require(sanitized.peakHearts() == 0f && sanitized.totalHearts() == 0f,
+            "Invalid existing damage totals must be normalized");
+
+        System.out.println("PASS: duel damage policy and applied-hit accounting reject invalid damage and saturate totals");
     }
 
     private static void expect(boolean attackerInDuel, boolean victimInDuel,
@@ -40,5 +62,9 @@ public final class DuelDamagePolicySelfTest {
         if (actual != expected) {
             throw new AssertionError(message + " (expected " + expected + ", got " + actual + ")");
         }
+    }
+
+    private static void require(boolean condition, String message) {
+        if (!condition) throw new AssertionError(message);
     }
 }

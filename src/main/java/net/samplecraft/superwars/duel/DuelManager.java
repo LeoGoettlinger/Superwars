@@ -562,26 +562,21 @@ public class DuelManager {
 
     /** Record damage only after the server confirms that the hit was applied. */
     public static void recordDuelDamage(ServerPlayer attacker, ServerPlayer victim, float amount) {
-        if (!Float.isFinite(amount) || amount <= 0f) return;
         Duel duel = PLAYER_DUELS.get(attacker.getUUID());
         if (duel == null || duel != PLAYER_DUELS.get(victim.getUUID())
                 || duel.state != DuelState.ACTIVE || attacker.getUUID().equals(victim.getUUID())) return;
 
-        float heartsDealt = amount / 2f;
         if (attacker.getUUID().equals(duel.challengerId)) {
-            duel.challengerPeakDmg = Math.max(duel.challengerPeakDmg, heartsDealt);
-            duel.challengerTotalDmg = safeDamageSum(duel.challengerTotalDmg, heartsDealt);
+            DuelDamagePolicy.DamageTotals totals = DuelDamagePolicy.afterAppliedHit(
+                duel.challengerPeakDmg, duel.challengerTotalDmg, amount);
+            duel.challengerPeakDmg = totals.peakHearts();
+            duel.challengerTotalDmg = totals.totalHearts();
         } else {
-            duel.defenderPeakDmg = Math.max(duel.defenderPeakDmg, heartsDealt);
-            duel.defenderTotalDmg = safeDamageSum(duel.defenderTotalDmg, heartsDealt);
+            DuelDamagePolicy.DamageTotals totals = DuelDamagePolicy.afterAppliedHit(
+                duel.defenderPeakDmg, duel.defenderTotalDmg, amount);
+            duel.defenderPeakDmg = totals.peakHearts();
+            duel.defenderTotalDmg = totals.totalHearts();
         }
-    }
-
-    private static float safeDamageSum(float current, float increment) {
-        if (!Float.isFinite(current) || current < 0f) current = 0f;
-        if (!Float.isFinite(increment) || increment < 0f) return current;
-        double sum = (double) current + increment;
-        return (float) Math.min(Float.MAX_VALUE, sum);
     }
 
     // ══════════════════════════════════════════════════════════════════════
