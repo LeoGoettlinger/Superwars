@@ -62,6 +62,8 @@ public class SuperwarsTicker {
             net.samplecraft.superwars.stats.PlayerStatsManager.flushAll(server);
         }
 
+        tickServerState();
+
         // Scheduled world events
         ScheduledBlockRemover.tick();
         ScheduledErasureRemover.tick();
@@ -78,14 +80,16 @@ public class SuperwarsTicker {
         }
     }
 
+    static void tickServerState() {
+        // These global state machines must advance once per server tick, not once per player.
+        net.samplecraft.superwars.util.GlobalCooldown.tickAll();
+        net.samplecraft.superwars.party.PartyManager.tick();
+    }
+
     private static void tickPlayer(ServerPlayer player, MinecraftServer server) {
         ManaComponent mana = ManaComponent.get(player);
         QuirkComponent quirk = QuirkComponent.get(player);
         if (mana == null || quirk == null) return;
-
-        // ── 0. Global Cooldown + Party invite expiry ───────────────────────
-        net.samplecraft.superwars.util.GlobalCooldown.tickAll();
-        net.samplecraft.superwars.party.PartyManager.tick();
 
         // ── 1. Mana regen ──────────────────────────────────────────────────
         mana.tick(player);
