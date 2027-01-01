@@ -13,6 +13,7 @@ import net.samplecraft.superwars.config.ConfigManager;
 import net.samplecraft.superwars.permission.PermissionManager;
 import net.samplecraft.superwars.permission.SuperwarsPermission;
 import net.samplecraft.superwars.permission.UniversalAbilityPermissions;
+import net.samplecraft.superwars.stats.PlayerStatsManager;
 
 /**
  * Handles all MP-spending upgrade requests from the client Quest Menu.
@@ -36,7 +37,7 @@ public class UpgradeHandler {
                 int nextLevel = mc.getPoolLevel() + 1;
                 if (nextLevel > 5) { player.sendSystemMessage(Component.literal("§cMana Pool is at max level!")); return; }
                 int cost = POOL_COSTS[nextLevel];
-                boolean isFree = net.samplecraft.superwars.event.EventManager.areFreeUpgrades(); if (!isFree && !qc.spendMagicPoints(cost)) { sendNotEnoughMp(player, cost); return; } if (!isFree) { net.samplecraft.superwars.admin.MpTransactionLog.record(player.getUUID(), net.samplecraft.superwars.admin.MpTransactionLog.Source.UPGRADE_SPEND, -cost, qc.getMagicPoints(), "Upgrade"); net.samplecraft.superwars.stats.ServerStatsTracker.recordMpSpent(cost); }
+                boolean isFree = net.samplecraft.superwars.event.EventManager.areFreeUpgrades(); if (!isFree && !qc.spendMagicPoints(cost)) { sendNotEnoughMp(player, cost); return; } if (!isFree) { net.samplecraft.superwars.admin.MpTransactionLog.record(player.getUUID(), net.samplecraft.superwars.admin.MpTransactionLog.Source.UPGRADE_SPEND, -cost, qc.getMagicPoints(), "Upgrade"); PlayerStatsManager.onMpSpent(player.getUUID(), cost); }
                 mc.applyPoolUpgrade(nextLevel);
                 player.sendSystemMessage(Component.literal("§bMana Pool upgraded to Lv" + nextLevel + "! Max Mana: " + (int)mc.getMaxMana()));
             }
@@ -44,7 +45,7 @@ public class UpgradeHandler {
                 int nextLevel = mc.getRegenLevel() + 1;
                 if (nextLevel > 3) { player.sendSystemMessage(Component.literal("§cMana Regen is at max level!")); return; }
                 int cost = REGEN_COSTS[nextLevel];
-                boolean isFree = net.samplecraft.superwars.event.EventManager.areFreeUpgrades(); if (!isFree && !qc.spendMagicPoints(cost)) { sendNotEnoughMp(player, cost); return; } if (!isFree) { net.samplecraft.superwars.admin.MpTransactionLog.record(player.getUUID(), net.samplecraft.superwars.admin.MpTransactionLog.Source.UPGRADE_SPEND, -cost, qc.getMagicPoints(), "Upgrade"); net.samplecraft.superwars.stats.ServerStatsTracker.recordMpSpent(cost); }
+                boolean isFree = net.samplecraft.superwars.event.EventManager.areFreeUpgrades(); if (!isFree && !qc.spendMagicPoints(cost)) { sendNotEnoughMp(player, cost); return; } if (!isFree) { net.samplecraft.superwars.admin.MpTransactionLog.record(player.getUUID(), net.samplecraft.superwars.admin.MpTransactionLog.Source.UPGRADE_SPEND, -cost, qc.getMagicPoints(), "Upgrade"); PlayerStatsManager.onMpSpent(player.getUUID(), cost); }
                 mc.applyRegenUpgrade(nextLevel);
                 player.sendSystemMessage(Component.literal("§bMana Regen upgraded to Lv" + nextLevel + "! Regen: " + mc.getRegenPerSecond() + "/s"));
             }
@@ -52,7 +53,7 @@ public class UpgradeHandler {
                 int nextLevel = mc.getEfficiencyLevel() + 1;
                 if (nextLevel > 3) { player.sendSystemMessage(Component.literal("§cMana Efficiency is at max level!")); return; }
                 int cost = EFFICIENCY_COSTS[nextLevel];
-                boolean isFree = net.samplecraft.superwars.event.EventManager.areFreeUpgrades(); if (!isFree && !qc.spendMagicPoints(cost)) { sendNotEnoughMp(player, cost); return; } if (!isFree) { net.samplecraft.superwars.admin.MpTransactionLog.record(player.getUUID(), net.samplecraft.superwars.admin.MpTransactionLog.Source.UPGRADE_SPEND, -cost, qc.getMagicPoints(), "Upgrade"); net.samplecraft.superwars.stats.ServerStatsTracker.recordMpSpent(cost); }
+                boolean isFree = net.samplecraft.superwars.event.EventManager.areFreeUpgrades(); if (!isFree && !qc.spendMagicPoints(cost)) { sendNotEnoughMp(player, cost); return; } if (!isFree) { net.samplecraft.superwars.admin.MpTransactionLog.record(player.getUUID(), net.samplecraft.superwars.admin.MpTransactionLog.Source.UPGRADE_SPEND, -cost, qc.getMagicPoints(), "Upgrade"); PlayerStatsManager.onMpSpent(player.getUUID(), cost); }
                 mc.applyEfficiencyUpgrade(nextLevel);
                 player.sendSystemMessage(Component.literal("§bMana Efficiency upgraded to Lv" + nextLevel + "! Cost reduction: " + (int)(mc.getEfficiencyModifier()*100) + "%"));
             }
@@ -74,7 +75,7 @@ public class UpgradeHandler {
             int currentLevel = qc.getQuirkLevel();
             if (currentLevel >= 10) { player.sendSystemMessage(Component.literal("§cQuirk is already at max level!")); return; }
             int cost = quirk.getLevelUpCost(currentLevel);
-            boolean isFree = net.samplecraft.superwars.event.EventManager.areFreeUpgrades(); if (!isFree && !qc.spendMagicPoints(cost)) { sendNotEnoughMp(player, cost); return; } if (!isFree) { net.samplecraft.superwars.admin.MpTransactionLog.record(player.getUUID(), net.samplecraft.superwars.admin.MpTransactionLog.Source.UPGRADE_SPEND, -cost, qc.getMagicPoints(), "Upgrade"); net.samplecraft.superwars.stats.ServerStatsTracker.recordMpSpent(cost); }
+            boolean isFree = net.samplecraft.superwars.event.EventManager.areFreeUpgrades(); if (!isFree && !qc.spendMagicPoints(cost)) { sendNotEnoughMp(player, cost); return; } if (!isFree) { net.samplecraft.superwars.admin.MpTransactionLog.record(player.getUUID(), net.samplecraft.superwars.admin.MpTransactionLog.Source.UPGRADE_SPEND, -cost, qc.getMagicPoints(), "Upgrade"); PlayerStatsManager.onMpSpent(player.getUUID(), cost); }
             qc.setQuirkLevel(currentLevel + 1);
             int newLevel = qc.getQuirkLevel();
             // Refresh passive (some passives scale with level)
@@ -104,7 +105,7 @@ public class UpgradeHandler {
 
             int nextSubLevel = currentSubLevel + 1;
             int cost = sa.getMpUpgradeCost(nextSubLevel);
-            boolean isFree = net.samplecraft.superwars.event.EventManager.areFreeUpgrades(); if (!isFree && !qc.spendMagicPoints(cost)) { sendNotEnoughMp(player, cost); return; } if (!isFree) { net.samplecraft.superwars.admin.MpTransactionLog.record(player.getUUID(), net.samplecraft.superwars.admin.MpTransactionLog.Source.UPGRADE_SPEND, -cost, qc.getMagicPoints(), "Upgrade"); net.samplecraft.superwars.stats.ServerStatsTracker.recordMpSpent(cost); }
+            boolean isFree = net.samplecraft.superwars.event.EventManager.areFreeUpgrades(); if (!isFree && !qc.spendMagicPoints(cost)) { sendNotEnoughMp(player, cost); return; } if (!isFree) { net.samplecraft.superwars.admin.MpTransactionLog.record(player.getUUID(), net.samplecraft.superwars.admin.MpTransactionLog.Source.UPGRADE_SPEND, -cost, qc.getMagicPoints(), "Upgrade"); PlayerStatsManager.onMpSpent(player.getUUID(), cost); }
             qc.setSubAbilityLevel(type, nextSubLevel);
             player.sendSystemMessage(Component.literal("§e" + sa.getDisplayName() + " §aupgraded to §eLv" + nextSubLevel + "§a!"));
         }
@@ -148,7 +149,7 @@ public class UpgradeHandler {
                 }
             }
             int cost = ability.getUnlockCost();
-            boolean isFree = net.samplecraft.superwars.event.EventManager.areFreeUpgrades(); if (!isFree && !qc.spendMagicPoints(cost)) { sendNotEnoughMp(player, cost); return; } if (!isFree) { net.samplecraft.superwars.admin.MpTransactionLog.record(player.getUUID(), net.samplecraft.superwars.admin.MpTransactionLog.Source.UPGRADE_SPEND, -cost, qc.getMagicPoints(), "Upgrade"); net.samplecraft.superwars.stats.ServerStatsTracker.recordMpSpent(cost); }
+            boolean isFree = net.samplecraft.superwars.event.EventManager.areFreeUpgrades(); if (!isFree && !qc.spendMagicPoints(cost)) { sendNotEnoughMp(player, cost); return; } if (!isFree) { net.samplecraft.superwars.admin.MpTransactionLog.record(player.getUUID(), net.samplecraft.superwars.admin.MpTransactionLog.Source.UPGRADE_SPEND, -cost, qc.getMagicPoints(), "Upgrade"); PlayerStatsManager.onMpSpent(player.getUUID(), cost); }
             qc.setUniversalAbilityLevel(abilityId, 1);
             player.sendSystemMessage(Component.literal("§d" + ability.getDisplayName() + " §aunlocked!"));
             return;
@@ -160,7 +161,7 @@ public class UpgradeHandler {
         }
         int nextLevel = currentLevel + 1;
         int cost = ability.getMpUpgradeCost(nextLevel);
-        boolean isFree = net.samplecraft.superwars.event.EventManager.areFreeUpgrades(); if (!isFree && !qc.spendMagicPoints(cost)) { sendNotEnoughMp(player, cost); return; } if (!isFree) { net.samplecraft.superwars.admin.MpTransactionLog.record(player.getUUID(), net.samplecraft.superwars.admin.MpTransactionLog.Source.UPGRADE_SPEND, -cost, qc.getMagicPoints(), "Upgrade"); net.samplecraft.superwars.stats.ServerStatsTracker.recordMpSpent(cost); }
+        boolean isFree = net.samplecraft.superwars.event.EventManager.areFreeUpgrades(); if (!isFree && !qc.spendMagicPoints(cost)) { sendNotEnoughMp(player, cost); return; } if (!isFree) { net.samplecraft.superwars.admin.MpTransactionLog.record(player.getUUID(), net.samplecraft.superwars.admin.MpTransactionLog.Source.UPGRADE_SPEND, -cost, qc.getMagicPoints(), "Upgrade"); PlayerStatsManager.onMpSpent(player.getUUID(), cost); }
         qc.setUniversalAbilityLevel(abilityId, nextLevel);
         player.sendSystemMessage(Component.literal("§d" + ability.getDisplayName() + " §aupgraded to §dLv" + nextLevel + "§a!"));
     }

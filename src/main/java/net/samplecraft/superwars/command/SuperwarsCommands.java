@@ -775,11 +775,15 @@ public class SuperwarsCommands {
                         ServerPlayer t = EntityArgument.getPlayer(ctx, "target");
                         int amount = IntegerArgumentType.getInteger(ctx, "amount");
                         QuirkComponent qc = QuirkComponent.get(t);
-                        if (qc != null) {
-                            qc.spendMagicPoints(amount);
-                            MpTransactionLog.record(t.getUUID(), MpTransactionLog.Source.ADMIN_TAKE, -amount, qc.getMagicPoints(), "Admin: " + ctx.getSource().getTextName());
-                            ServerStatsTracker.recordMpSpent(amount);
+                        if (qc == null || !qc.spendMagicPoints(amount)) {
+                            ctx.getSource().sendFailure(Component.literal("Could not remove §f" + amount
+                                + " MP§c; §f" + t.getName().getString() + " §chas only §f"
+                                + (qc != null ? qc.getMagicPoints() : 0) + " MP§c."));
+                            return 0;
                         }
+                        MpTransactionLog.record(t.getUUID(), MpTransactionLog.Source.ADMIN_TAKE, -amount,
+                            qc.getMagicPoints(), "Admin: " + ctx.getSource().getTextName());
+                        net.samplecraft.superwars.stats.PlayerStatsManager.onMpSpent(t.getUUID(), amount);
                         ctx.getSource().sendSystemMessage(Component.literal("§cRemoved §f" + amount + " MP §cfrom §f" + t.getName().getString() + "§c."));
                         return 1; }))))
             // /mp set <player> <amount>

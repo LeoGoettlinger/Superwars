@@ -101,6 +101,7 @@ public class PlayerStatsManager {
     }
 
     public static void onMpSpent(UUID uuid, int amount) {
+        if (uuid == null || amount <= 0) return;
         dirty(uuid).mpSpentIncrement += amount;
         ServerStatsTracker.recordMpSpent(amount);
     }
