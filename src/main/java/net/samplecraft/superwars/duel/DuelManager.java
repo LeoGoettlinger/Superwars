@@ -555,7 +555,8 @@ public class DuelManager {
         PLAYER_DUELS.remove(duel.challengerId);
         PLAYER_DUELS.remove(duel.defenderId);
 
-        int drawMp = SuperwarsConfig.get().duelLoseMp; // participation
+        var duelConfig = net.samplecraft.superwars.config.ConfigManager.getDuels();
+        int drawMp = DuelConfigPolicy.drawReward(duelConfig != null ? duelConfig.drawMpReward : 15);
         for (ServerPlayer p : new ServerPlayer[]{p1, p2}) {
             if (p == null) continue;
             QuirkComponent qc = QuirkComponent.get(p);

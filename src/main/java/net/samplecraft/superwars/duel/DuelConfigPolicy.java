@@ -40,4 +40,8 @@ final class DuelConfigPolicy {
     static boolean broadcastResults(net.samplecraft.superwars.config.DuelsConfig config) {
         return config == null || config.broadcastResults;
     }
+
+    static int drawReward(int configuredReward) {
+        return configuredReward >= 0 && configuredReward <= 1_000_000 ? configuredReward : 15;
+    }
 }

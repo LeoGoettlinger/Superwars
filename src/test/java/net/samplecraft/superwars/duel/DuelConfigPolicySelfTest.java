@@ -28,6 +28,11 @@ public final class DuelConfigPolicySelfTest {
                 && DuelConfigPolicy.defeatHealthThreshold(-1f) == 4f,
             "Defeat threshold must honor valid settings and recover from malformed values");
         var duelConfig = new net.samplecraft.superwars.config.DuelsConfig();
+        require(DuelConfigPolicy.drawReward(0) == 0
+                && DuelConfigPolicy.drawReward(25) == 25
+                && DuelConfigPolicy.drawReward(-1) == 15
+                && DuelConfigPolicy.drawReward(Integer.MAX_VALUE) == 15,
+            "Draw rewards must use the dedicated config value and reject unsafe amounts");
         require(DuelConfigPolicy.isolateDamage(duelConfig)
                 && DuelConfigPolicy.broadcastResults(duelConfig),
             "Missing or default duel config must preserve safe combat and broadcast defaults");
