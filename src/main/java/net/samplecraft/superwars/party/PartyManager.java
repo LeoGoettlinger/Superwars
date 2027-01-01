@@ -17,7 +17,6 @@ import net.samplecraft.superwars.quest.Quest;
 import net.samplecraft.superwars.quest.QuestManager;
 import net.samplecraft.superwars.util.SoundUtil;
 
-import java.io.*;
 import java.nio.file.*;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
@@ -75,7 +74,11 @@ public class PartyManager {
         public float        sharedManaPool = 0f;
 
         public Party(UUID leaderUuid, String leaderName) {
-            this.id         = UUID.randomUUID();
+            this(UUID.randomUUID(), leaderUuid, leaderName);
+        }
+
+        private Party(UUID id, UUID leaderUuid, String leaderName) {
+            this.id = id;
             this.leaderUuid = leaderUuid;
             members.add(leaderUuid);
             memberNames.put(leaderUuid, leaderName);
@@ -698,27 +701,71 @@ public class PartyManager {
         }
     }
 
+    static Party restoreParty(CompoundTag tag) {
+        UUID leaderUuid;
+        try {
+            leaderUuid = UUID.fromString(tag.getString("leader").orElse(""));
+        } catch (IllegalArgumentException invalidLeader) {
+            leaderUuid = null;
+        }
+
+        UUID partyId;
+        try {
+            partyId = UUID.fromString(tag.getString("id").orElse(""));
+        } catch (IllegalArgumentException missingOrInvalidId) {
+            // Older saves without an id remain loadable; new saves always preserve it.
+            partyId = UUID.randomUUID();
+        }
+
+        ListTag savedMembers = tag.getList("members").orElse(new ListTag());
+        LinkedHashMap<UUID, String> restoredMembers = new LinkedHashMap<>();
+        for (int i = 0; i < savedMembers.size(); i++) {
+            CompoundTag member = savedMembers.getCompound(i).orElse(null);
+            if (member == null) continue;
+            try {
+                UUID memberId = UUID.fromString(member.getString("uuid").orElse(""));
+                restoredMembers.putIfAbsent(memberId, member.getString("name").orElse("Unknown"));
+            } catch (IllegalArgumentException malformedMember) {
+                // Ignore an invalid member record without losing the rest of the party.
+            }
+        }
+        if (restoredMembers.isEmpty()) return null;
+        if (leaderUuid == null || !restoredMembers.containsKey(leaderUuid)) {
+            leaderUuid = restoredMembers.keySet().iterator().next();
+        }
+
+        Party party = new Party(partyId, leaderUuid, restoredMembers.get(leaderUuid));
+        party.members.clear();
+        party.memberNames.clear();
+        restoredMembers.forEach((uuid, name) -> {
+            party.members.add(uuid);
+            party.memberNames.put(uuid, name);
+        });
+        party.sharedManaMode = tag.getBoolean("sharedMana").orElse(false);
+        return party;
+    }
+
     private static void load(MinecraftServer server) {
         if (dataFile == null || !Files.exists(dataFile)) return;
-        try (DataInputStream dis = new DataInputStream(
-                new BufferedInputStream(Files.newInputStream(dataFile)))) {
-            CompoundTag root = net.minecraft.nbt.NbtIo.readCompressed(dataFile, net.minecraft.nbt.NbtAccounter.unlimitedHeap());
-            ListTag list = root.getList("parties").orElse(new net.minecraft.nbt.ListTag());
+        try {
+            CompoundTag root = net.minecraft.nbt.NbtIo.readCompressed(dataFile,
+                net.minecraft.nbt.NbtAccounter.unlimitedHeap());
+            ListTag list = root.getList("parties").orElse(new ListTag());
             for (int i = 0; i < list.size(); i++) {
-                CompoundTag p = list.getCompound(i).orElse(new net.minecraft.nbt.CompoundTag());
-                UUID leaderUuid = UUID.fromString(p.getString("leader").orElse(""));
-                Party party = new Party(leaderUuid, "");
-                party.members.clear();
-                ListTag members = p.getList("members").orElse(new net.minecraft.nbt.ListTag());
-                for (int j = 0; j < members.size(); j++) {
-                    CompoundTag m = members.getCompound(j).orElse(new net.minecraft.nbt.CompoundTag());
-                    UUID uuid = UUID.fromString(m.getString("uuid").orElse(""));
-                    party.members.add(uuid);
-                    party.memberNames.put(uuid, m.getString("name").orElse(""));
-                    PLAYER_PARTY.put(uuid, party.id);
+                try {
+                    CompoundTag tag = list.getCompound(i).orElse(null);
+                    if (tag == null) continue;
+                    Party party = restoreParty(tag);
+                    if (party == null || PARTIES.containsKey(party.id)
+                            || party.members.stream().anyMatch(PLAYER_PARTY::containsKey)) {
+                        continue;
+                    }
+                    PARTIES.put(party.id, party);
+                    party.members.forEach(uuid -> PLAYER_PARTY.put(uuid, party.id));
+                } catch (RuntimeException malformedParty) {
+                    net.samplecraft.superwars.SuperwarsMain.LOGGER.warn(
+                        "[Superwars] Skipping malformed party record {}: {}", i, malformedParty.getMessage());
                 }
-                party.sharedManaMode = p.getBoolean("sharedMana").orElse(false);
-                if (!party.members.isEmpty()) PARTIES.put(party.id, party);
             }
             net.samplecraft.superwars.SuperwarsMain.LOGGER.info("[Superwars] Loaded {} parties.", PARTIES.size());
         } catch (Exception e) {

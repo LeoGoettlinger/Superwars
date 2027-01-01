@@ -1,5 +1,7 @@
 package net.samplecraft.superwars.party;
 
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
 import java.util.UUID;
 
 /** Dependency-free checks for party bonuses and offline member cleanup state. */
@@ -38,6 +40,59 @@ public final class PartyManagerSelfTest {
         float[] bounded = SharedManaPolicy.distribute(1_000d, new float[]{10f, 20f});
         require(bounded[0] == 10f && bounded[1] == 20f,
             "Shared Mana must never exceed aggregate member capacity");
+
+        UUID savedPartyId = UUID.randomUUID();
+        UUID savedLeaderId = UUID.randomUUID();
+        UUID savedMemberId = UUID.randomUUID();
+        CompoundTag savedParty = new CompoundTag();
+        savedParty.putString("id", savedPartyId.toString());
+        savedParty.putString("leader", savedLeaderId.toString());
+        savedParty.putBoolean("sharedMana", true);
+        ListTag savedMembers = new ListTag();
+        CompoundTag leaderEntry = new CompoundTag();
+        leaderEntry.putString("uuid", savedLeaderId.toString());
+        leaderEntry.putString("name", "SavedLeader");
+        savedMembers.add(leaderEntry);
+        CompoundTag memberEntry = new CompoundTag();
+        memberEntry.putString("uuid", savedMemberId.toString());
+        memberEntry.putString("name", "SavedMember");
+        savedMembers.add(memberEntry);
+        savedParty.put("members", savedMembers);
+        PartyManager.Party restoredParty = PartyManager.restoreParty(savedParty);
+        require(restoredParty != null && restoredParty.id.equals(savedPartyId)
+                && restoredParty.leaderUuid.equals(savedLeaderId)
+                && restoredParty.members.size() == 2
+                && "SavedMember".equals(restoredParty.memberNames.get(savedMemberId))
+                && restoredParty.sharedManaMode,
+            "Party persistence restore must preserve the saved id, leader, members, names, and shared mana setting");
+
+        CompoundTag malformedParty = new CompoundTag();
+        malformedParty.putString("id", "bad id");
+        malformedParty.putString("leader", "not a uuid");
+        malformedParty.put("members", new ListTag());
+        require(PartyManager.restoreParty(malformedParty) == null,
+            "A malformed persisted party must be skipped instead of aborting all party loading");
+        UUID recoveryMemberId = UUID.randomUUID();
+        ListTag recoverableMembers = new ListTag();
+        CompoundTag recoverableMember = new CompoundTag();
+        recoverableMember.putString("uuid", recoveryMemberId.toString());
+        recoverableMember.putString("name", "RecoveryMember");
+        recoverableMembers.add(recoverableMember);
+        CompoundTag invalidMember = new CompoundTag();
+        invalidMember.putString("uuid", "bad uuid");
+        recoverableMembers.add(invalidMember);
+        CompoundTag duplicateMember = new CompoundTag();
+        duplicateMember.putString("uuid", recoveryMemberId.toString());
+        duplicateMember.putString("name", "DuplicateName");
+        recoverableMembers.add(duplicateMember);
+        CompoundTag malformedLeaderParty = new CompoundTag();
+        malformedLeaderParty.putString("leader", "bad leader");
+        malformedLeaderParty.put("members", recoverableMembers);
+        PartyManager.Party recoveredParty = PartyManager.restoreParty(malformedLeaderParty);
+        require(recoveredParty != null && recoveredParty.leaderUuid.equals(recoveryMemberId)
+                && recoveredParty.members.size() == 1
+                && "RecoveryMember".equals(recoveredParty.memberNames.get(recoveryMemberId)),
+            "Malformed member entries must be ignored and leadership must recover to a valid member");
 
         UUID leader = UUID.randomUUID();
         UUID offlineMember = UUID.randomUUID();
