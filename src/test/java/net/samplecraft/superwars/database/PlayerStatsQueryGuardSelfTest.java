@@ -214,5 +214,38 @@ public final class PlayerStatsQueryGuardSelfTest {
         if (!"§c-35".equals(row.mpNetStr())) {
             throw new AssertionError("Negative net MP must be formatted without a plus sign");
         }
+
+        row.mpEarned = Integer.MAX_VALUE;
+        row.mpSpent = Integer.MIN_VALUE;
+        if (!"§a+4294967295".equals(row.mpNetStr())) {
+            throw new AssertionError("Net MP must not overflow when earned and spent values have opposite extremes");
+        }
+        row.mpEarned = Integer.MIN_VALUE;
+        row.mpSpent = Integer.MAX_VALUE;
+        if (!"§c-4294967295".equals(row.mpNetStr())) {
+            throw new AssertionError("Negative net MP must not overflow at opposite integer extremes");
+        }
+
+        row.duelWins = Integer.MAX_VALUE;
+        row.duelLosses = Integer.MAX_VALUE;
+        row.duelDraws = Integer.MAX_VALUE;
+        if (row.totalDuels() != Integer.MAX_VALUE || Math.abs(row.winRate() - (100f / 3f)) > 0.001f) {
+            throw new AssertionError("Duel totals and win rate must remain valid when counters exceed int range in sum");
+        }
+        row.duelWins = -1;
+        row.duelLosses = -1;
+        row.duelDraws = -1;
+        if (row.totalDuels() != 0 || row.winRate() != 0f) {
+            throw new AssertionError("Corrupt negative duel counters must not produce negative totals or rates");
+        }
+
+        row.playtimeSeconds = -1;
+        if (!"0s".equals(row.playtimeFormatted())) {
+            throw new AssertionError("Negative/corrupt playtime must be clamped to zero");
+        }
+        epoch.lastSeen = Long.MIN_VALUE;
+        if (!"106751991167d ago".equals(epoch.lastSeenFormatted())) {
+            throw new AssertionError("Extreme old timestamps must not wrap into a recent last-seen value");
+        }
     }
 }

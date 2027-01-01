@@ -52,16 +52,23 @@ public class PlayerStatsRow {
 
     // ── Computed helpers ──────────────────────────────────────────────────
 
-    public int totalDuels() { return duelWins + duelLosses + duelDraws; }
+    public int totalDuels() { return (int) Math.min(Integer.MAX_VALUE, totalDuelsLong()); }
 
     public float winRate() {
-        return totalDuels() == 0 ? 0f : 100f * duelWins / totalDuels();
+        long total = totalDuelsLong();
+        return total == 0 ? 0f : (float) (100.0 * Math.max(0L, (long) duelWins) / total);
+    }
+
+    private long totalDuelsLong() {
+        return Math.max(0L, (long) duelWins) + Math.max(0L, (long) duelLosses)
+            + Math.max(0L, (long) duelDraws);
     }
 
     public String playtimeFormatted() {
-        long h = playtimeSeconds / 3600;
-        long m = (playtimeSeconds % 3600) / 60;
-        long s = playtimeSeconds % 60;
+        long safePlaytime = Math.max(0L, playtimeSeconds);
+        long h = safePlaytime / 3600;
+        long m = (safePlaytime % 3600) / 60;
+        long s = safePlaytime % 60;
         if (h > 0)  return h + "h " + m + "m";
         if (m > 0)  return m + "m " + s + "s";
         return s + "s";
@@ -73,7 +80,14 @@ public class PlayerStatsRow {
     }
 
     public String lastSeenFormatted() {
-        long diff = System.currentTimeMillis() - lastSeen;
+        long now = System.currentTimeMillis();
+        if (lastSeen >= now) return "Just now";
+        long diff;
+        try {
+            diff = Math.subtractExact(now, lastSeen);
+        } catch (ArithmeticException overflow) {
+            diff = Long.MAX_VALUE;
+        }
         if (diff < 60_000)       return "Just now";
         if (diff < 3_600_000)    return (diff / 60_000) + " min ago";
         if (diff < 86_400_000)   return (diff / 3_600_000) + "h ago";
@@ -90,7 +104,7 @@ public class PlayerStatsRow {
     }
 
     public String mpNetStr() {
-        int net = mpEarned - mpSpent;
+        long net = (long) mpEarned - mpSpent;
         return (net >= 0 ? "§a+" : "§c") + net;
     }
 
