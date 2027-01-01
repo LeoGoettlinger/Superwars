@@ -106,7 +106,32 @@ public final class DuelChallengeTrackerSelfTest {
                 && replacementTracker.hasPlayer(replacementDefender),
             "A replacement challenge must release the old defender and reserve the new participants");
 
-        System.out.println("PASS: duel challenges preserve mode/stake, enforce exclusivity, expire, and clean up");
+        verifySpectatorReturnSnapshots();
+        System.out.println("PASS: duel challenges preserve mode/stake, expire, and spectator return snapshots are retained");
+    }
+
+    private static void verifySpectatorReturnSnapshots() {
+        DuelSpectatorTracker tracker = new DuelSpectatorTracker();
+        UUID spectator = UUID.randomUUID();
+        UUID firstTarget = UUID.randomUUID();
+        UUID nextTarget = UUID.randomUUID();
+        var first = new DuelSpectatorTracker.Session(firstTarget, null,
+            new net.minecraft.world.phys.Vec3(12.5, 64, -9), 90f, 15f, null);
+        tracker.start(spectator, first);
+        require(tracker.get(spectator) == first,
+            "A spectator session must retain the original return position and target");
+
+        var replacement = new DuelSpectatorTracker.Session(nextTarget, null,
+            new net.minecraft.world.phys.Vec3(-20, 70, 33), -45f, 5f, null);
+        tracker.start(spectator, replacement);
+        require(tracker.get(spectator) == replacement,
+            "Replacing a spectator session must discard the previous target snapshot");
+        require(tracker.finish(spectator) == replacement && tracker.get(spectator) == null,
+            "Finishing spectating must return and remove its restoration snapshot");
+        tracker.start(spectator, first);
+        tracker.clear();
+        require(tracker.get(spectator) == null,
+            "World cleanup must discard outstanding spectator snapshots");
     }
 
     private static void require(boolean condition, String message) {

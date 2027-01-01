@@ -96,6 +96,7 @@ public class DuelManager {
     private static final long CHALLENGE_LIFETIME_TICKS = 30L * 20L;
     // Spectator → duel participant they are watching
     private static final Map<UUID, UUID> SPECTATING          = new ConcurrentHashMap<>();
+    private static final DuelSpectatorTracker SPECTATOR_TRACKER = new DuelSpectatorTracker();
 
     // ══════════════════════════════════════════════════════════════════════
     //  CHALLENGE
@@ -178,6 +179,8 @@ public class DuelManager {
         if (isInDuel(challengerId) || isInDuel(defender.getUUID())) {
             defender.sendSystemMessage(Component.literal("§cA player is already in another duel.")); return false;
         }
+        if (SPECTATING.containsKey(challengerId)) stopSpectate(challenger);
+        if (SPECTATING.containsKey(defender.getUUID())) stopSpectate(defender);
         if (invitation.betAmount() > 0) {
             QuirkComponent challengerStats = QuirkComponent.get(challenger);
             QuirkComponent defenderStats = QuirkComponent.get(defender);
@@ -260,8 +263,19 @@ public class DuelManager {
             spectator.sendSystemMessage(Component.literal("§c" + target.getName().getString() + " is not in an active duel!"));
             return;
         }
+        if (spectator.getUUID().equals(target.getUUID()) || isInDuelOrPending(spectator.getUUID())) {
+            spectator.sendSystemMessage(Component.literal("§cYou cannot spectate while participating in or awaiting a duel."));
+            return;
+        }
 
-        // Save spectator position so we can restore later
+        // End any previous session first so it cannot leave a stale spectator in another duel.
+        if (SPECTATING.containsKey(spectator.getUUID())) stopSpectate(spectator);
+        MobEffectInstance oldInvisibility = spectator.getEffect(MobEffects.INVISIBILITY);
+        MobEffectInstance savedInvisibility = oldInvisibility == null ? null : new MobEffectInstance(
+            oldInvisibility.getEffect(), oldInvisibility.getDuration(), oldInvisibility.getAmplifier(),
+            oldInvisibility.isAmbient(), oldInvisibility.isVisible());
+        SPECTATOR_TRACKER.start(spectator.getUUID(), new DuelSpectatorTracker.Session(
+            target.getUUID(), duel, spectator.position(), spectator.getYRot(), spectator.getXRot(), savedInvisibility));
         SPECTATING.put(spectator.getUUID(), target.getUUID());
         duel.spectators.add(spectator.getUUID());
 
@@ -276,12 +290,21 @@ public class DuelManager {
     }
 
     public static void stopSpectate(ServerPlayer spectator) {
-        UUID targetId = SPECTATING.remove(spectator.getUUID());
-        if (targetId != null) {
-            Duel duel = PLAYER_DUELS.get(targetId);
-            if (duel != null) duel.spectators.remove(spectator.getUUID());
+        UUID spectatorId = spectator.getUUID();
+        DuelSpectatorTracker.Session session = SPECTATOR_TRACKER.finish(spectatorId);
+        SPECTATING.remove(spectatorId);
+        if (session != null) {
+            if (session.duel() != null) session.duel().spectators.remove(spectatorId);
+            spectator.teleportTo(session.position().x, session.position().y, session.position().z);
+            spectator.setYRot(session.yaw());
+            spectator.setXRot(session.pitch());
         }
         spectator.removeEffect(MobEffects.INVISIBILITY);
+        if (session != null && session.previousInvisibility() != null) {
+            MobEffectInstance old = session.previousInvisibility();
+            spectator.addEffect(new MobEffectInstance(old.getEffect(), old.getDuration(), old.getAmplifier(),
+                old.isAmbient(), old.isVisible()));
+        }
         spectator.sendSystemMessage(Component.literal("§7You left spectator mode."));
     }
 
@@ -497,15 +520,7 @@ public class DuelManager {
         if (winner != null) DuelArena.restoreState(winner);
         if (loser  != null) DuelArena.restoreState(loser);
 
-        // Remove spectators
-        duel.spectators.forEach(specId -> {
-            ServerPlayer spec = server.getPlayerList().getPlayer(specId);
-            if (spec != null) {
-                SPECTATING.remove(specId);
-                spec.removeEffect(MobEffects.INVISIBILITY);
-                spec.sendSystemMessage(Component.literal("§7Duel ended. Returning to spectator view."));
-            }
-        });
+        restoreSpectators(duel, server);
 
         // Dismiss domain boss bar if active
         DomainBossBar.remove(winnerId);
@@ -537,6 +552,21 @@ public class DuelManager {
             p1IsChallenger ? duel.defenderTotalDmg : duel.challengerTotalDmg);
         server.getPlayerList().broadcastSystemMessage(Component.literal(
             "§6⚔ Duel Draw: §f" + p1.getName().getString() + " §6vs §f" + p2.getName().getString() + " §8(" + reason + ")"), false);
+        restoreSpectators(duel, server);
+    }
+
+    private static void restoreSpectators(Duel duel, MinecraftServer server) {
+        for (UUID spectatorId : new HashSet<>(duel.spectators)) {
+            ServerPlayer spectator = server.getPlayerList().getPlayer(spectatorId);
+            if (spectator != null) {
+                stopSpectate(spectator);
+                spectator.sendSystemMessage(Component.literal("§7Duel ended. You were returned to your previous position."));
+            } else {
+                SPECTATING.remove(spectatorId);
+                SPECTATOR_TRACKER.finish(spectatorId);
+                duel.spectators.remove(spectatorId);
+            }
+        }
     }
 
     // ══════════════════════════════════════════════════════════════════════
@@ -634,12 +664,17 @@ public class DuelManager {
             }
             for (UUID spectatorId : new HashSet<>(SPECTATING.keySet())) {
                 ServerPlayer spectator = server.getPlayerList().getPlayer(spectatorId);
-                if (spectator != null) spectator.removeEffect(MobEffects.INVISIBILITY);
+                if (spectator != null) stopSpectate(spectator);
+                else {
+                    SPECTATING.remove(spectatorId);
+                    SPECTATOR_TRACKER.finish(spectatorId);
+                }
             }
         }
         PLAYER_DUELS.clear();
         PENDING_CHALLENGES.clear();
         SPECTATING.clear();
+        SPECTATOR_TRACKER.clear();
         DuelArena.clearAllState();
     }
 
