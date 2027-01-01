@@ -158,14 +158,13 @@ public final class ComponentPersistenceSelfTest {
     }
 
     private static void verifiesSharedManaRespectsDepletionLockout() {
-        ManaComponent component = new ManaComponent(null);
         float threshold = 10f;
-        component.syncSharedMana(0f, threshold);
-        require(component.isLockedOut(), "An empty shared Mana allocation must preserve depletion lockout");
-        component.syncSharedMana(threshold / 2f, threshold);
-        require(component.isLockedOut(), "Below-threshold shared Mana must not clear an existing lockout");
-        component.syncSharedMana(threshold, threshold);
-        require(!component.isLockedOut(), "Shared Mana at the configured recovery threshold must clear lockout");
+        boolean lockedOut = ManaComponent.sharedManaLockoutState(false, 0f, threshold);
+        require(lockedOut, "An empty shared Mana allocation must preserve depletion lockout");
+        lockedOut = ManaComponent.sharedManaLockoutState(lockedOut, threshold / 2f, threshold);
+        require(lockedOut, "Below-threshold shared Mana must not clear an existing lockout");
+        lockedOut = ManaComponent.sharedManaLockoutState(lockedOut, threshold, threshold);
+        require(!lockedOut, "Shared Mana at the configured recovery threshold must clear lockout");
     }
 
     private static void require(boolean condition, String message) {

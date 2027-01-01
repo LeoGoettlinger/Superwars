@@ -148,9 +148,15 @@ public class ManaComponent {
 
     void syncSharedMana(float amount, float lockoutThreshold) {
         currentMana = Float.isFinite(amount) ? Math.max(0f, Math.min(maxMana, amount)) : 0f;
+        lockedOut = sharedManaLockoutState(lockedOut, currentMana, lockoutThreshold);
+    }
+
+    static boolean sharedManaLockoutState(boolean wasLockedOut, float currentMana, float lockoutThreshold) {
         float threshold = Float.isFinite(lockoutThreshold) ? Math.max(0f, lockoutThreshold) : 10f;
-        if (lockedOut && currentMana >= threshold) lockedOut = false;
-        if (!lockedOut && currentMana <= 0f) lockedOut = true;
+        boolean locked = wasLockedOut;
+        if (locked && currentMana >= threshold) locked = false;
+        if (!locked && currentMana <= 0f) locked = true;
+        return locked;
     }
 
     public void restoreFull() { currentMana = maxMana; lockedOut = false; }
