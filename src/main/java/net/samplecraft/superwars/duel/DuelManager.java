@@ -85,7 +85,10 @@ public class DuelManager {
             this.mode             = mode;
             this.betAmount        = bet;
             this.state            = DuelState.PENDING;
-            this.maxDurationTicks = SuperwarsConfig.get().duelMaxDurationSeconds * 20;
+            var duelConfig = net.samplecraft.superwars.config.ConfigManager.getDuels();
+            int maxDurationSeconds = duelConfig != null
+                ? duelConfig.maxDurationSeconds : SuperwarsConfig.get().duelMaxDurationSeconds;
+            this.maxDurationTicks = DuelConfigPolicy.maxDurationTicks(maxDurationSeconds);
         }
     }
 
@@ -93,7 +96,6 @@ public class DuelManager {
 
     private static final Map<UUID, Duel> PLAYER_DUELS = new ConcurrentHashMap<>();
     private static final DuelChallengeTracker PENDING_CHALLENGES = new DuelChallengeTracker();
-    private static final long CHALLENGE_LIFETIME_TICKS = 30L * 20L;
     // Spectator → duel participant they are watching
     private static final Map<UUID, UUID> SPECTATING          = new ConcurrentHashMap<>();
     private static final DuelSpectatorTracker SPECTATOR_TRACKER = new DuelSpectatorTracker();
@@ -110,6 +112,14 @@ public class DuelManager {
                                      DuelMode mode, int bet) {
         if (mode == null || bet < 0 || (mode == DuelMode.BET ? bet == 0 : bet != 0)) {
             challenger.sendSystemMessage(Component.literal("§cInvalid duel mode or bet amount."));
+            return false;
+        }
+        var duelConfig = net.samplecraft.superwars.config.ConfigManager.getDuels();
+        int configuredMaximumBet = duelConfig != null ? duelConfig.maxBetAmount : 500;
+        if (mode == DuelMode.BET && !DuelConfigPolicy.betWithinLimit(bet, configuredMaximumBet)) {
+            int maximumBet = DuelConfigPolicy.maximumBet(configuredMaximumBet);
+            challenger.sendSystemMessage(Component.literal(
+                "§cThe maximum duel bet is §f" + maximumBet + " MP§c."));
             return false;
         }
         if (challenger.getUUID().equals(defender.getUUID())) {
@@ -134,8 +144,11 @@ public class DuelManager {
         }
 
         long nowTick = server.getTickCount();
+        int challengeLifetime = DuelConfigPolicy.challengeLifetimeTicks(
+            duelConfig != null ? duelConfig.challengeExpireSeconds : 30);
+        int challengeSeconds = challengeLifetime / 20;
         if (!PENDING_CHALLENGES.issue(challenger.getUUID(), defender.getUUID(), mode, bet,
-                nowTick, CHALLENGE_LIFETIME_TICKS)) {
+                nowTick, challengeLifetime)) {
             challenger.sendSystemMessage(Component.literal("§cOne of the players already has a pending duel challenge."));
             return false;
         }
@@ -149,13 +162,13 @@ public class DuelManager {
 
         challenger.sendSystemMessage(Component.literal(
             "§6⚔ Challenge sent to §e" + defender.getName().getString() + modeTag + "§6!\n" +
-            "§7Waiting for acceptance... (30s)"), false);
+            "§7Waiting for acceptance... (" + challengeSeconds + "s)"), false);
 
         defender.sendSystemMessage(Component.literal(
             "\n§6§l⚔ QUIRK DUEL CHALLENGE ⚔\n" +
             "§e" + challengerName + " §7challenges you to a duel!" + modeTag + "\n" +
             "§7Type §f/duel accept §7to fight or ignore to decline.\n" +
-            "§8(Challenge expires in 30 seconds)"), false);
+            "§8(Challenge expires in " + challengeSeconds + " seconds)"), false);
 
         SoundUtil.questComplete(defender);
         return true;
@@ -194,7 +207,9 @@ public class DuelManager {
         // Create duel with the mode and wager that were actually challenged.
         Duel duel = new Duel(challengerId, defender.getUUID(), invitation.mode(), invitation.betAmount());
         duel.state = DuelState.WARMUP;
-        duel.warmupTicks = 80; // 4 seconds
+        var duelConfig = net.samplecraft.superwars.config.ConfigManager.getDuels();
+        int configuredWarmupTicks = duelConfig != null ? duelConfig.warmupTicks : 80;
+        duel.warmupTicks = DuelConfigPolicy.warmupTicks(configuredWarmupTicks);
 
         PLAYER_DUELS.put(challengerId, duel);
         PLAYER_DUELS.put(defender.getUUID(), duel);
@@ -212,8 +227,9 @@ public class DuelManager {
             (net.minecraft.server.level.ServerLevel) challenger.level());
 
         // Broadcast
+        int warmupSeconds = (duel.warmupTicks + 19) / 20;
         String announce = "§6⚔ §eDuel: §f" + challenger.getName().getString() +
-            " §6vs §f" + defender.getName().getString() + " §6— Starting in 4 seconds...";
+            " §6vs §f" + defender.getName().getString() + " §6— Starting in " + warmupSeconds + " seconds...";
         server.getPlayerList().broadcastSystemMessage(Component.literal(announce), false);
 
         // Quest credit for both
@@ -358,10 +374,12 @@ public class DuelManager {
             updateDuelActionBar(duel, challenger, defender, remaining);
         }
 
-        // Check near-death (≤ 4 HP = 2 hearts)
-        if (challenger.getHealth() <= 4f) {
+        var duelConfig = net.samplecraft.superwars.config.ConfigManager.getDuels();
+        float defeatThreshold = DuelConfigPolicy.defeatHealthThreshold(
+            duelConfig != null ? duelConfig.defeatHpThreshold : 4f);
+        if (challenger.getHealth() <= defeatThreshold) {
             endDuel(duel, defender, challenger, server, "near-death");
-        } else if (defender.getHealth() <= 4f) {
+        } else if (defender.getHealth() <= defeatThreshold) {
             endDuel(duel, challenger, defender, server, "near-death");
         } else if (duel.durationTicks >= duel.maxDurationTicks) {
             // Timeout — most HP wins, or draw

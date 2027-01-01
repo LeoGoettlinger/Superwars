@@ -1,0 +1,36 @@
+package net.samplecraft.superwars.duel;
+
+/** Dependency-free boundary checks for duel timing, wager, and defeat settings. */
+public final class DuelConfigPolicySelfTest {
+    private DuelConfigPolicySelfTest() {}
+
+    public static void main(String[] args) {
+        require(DuelConfigPolicy.challengeLifetimeTicks(1) == 20
+                && DuelConfigPolicy.challengeLifetimeTicks(3_600) == 72_000,
+            "Challenge expiry must convert configured seconds to server ticks");
+        require(DuelConfigPolicy.challengeLifetimeTicks(0) == 600
+                && DuelConfigPolicy.challengeLifetimeTicks(Integer.MAX_VALUE) == 600,
+            "Invalid challenge expiry must use the documented default");
+        require(DuelConfigPolicy.warmupTicks(0) == 0 && DuelConfigPolicy.warmupTicks(1_200) == 1_200
+                && DuelConfigPolicy.warmupTicks(-1) == 80 && DuelConfigPolicy.warmupTicks(1_201) == 80,
+            "Warmup settings must accept valid bounds and safely repair invalid values");
+        require(DuelConfigPolicy.maxDurationTicks(120) == 2_400
+                && DuelConfigPolicy.maxDurationTicks(0) == 2_400,
+            "Duel duration must honor valid config and default invalid values");
+        require(DuelConfigPolicy.betWithinLimit(500, 500)
+                && !DuelConfigPolicy.betWithinLimit(501, 500)
+                && DuelConfigPolicy.betWithinLimit(Integer.MAX_VALUE, 0)
+                && !DuelConfigPolicy.betWithinLimit(0, 0)
+                && DuelConfigPolicy.betWithinLimit(500, -1),
+            "Configured max bets must be enforced, with zero retaining its documented unlimited meaning");
+        require(DuelConfigPolicy.defeatHealthThreshold(6f) == 6f
+                && DuelConfigPolicy.defeatHealthThreshold(Float.NaN) == 4f
+                && DuelConfigPolicy.defeatHealthThreshold(-1f) == 4f,
+            "Defeat threshold must honor valid settings and recover from malformed values");
+        System.out.println("PASS: duel runtime config boundaries are enforced");
+    }
+
+    private static void require(boolean condition, String message) {
+        if (!condition) throw new AssertionError(message);
+    }
+}
