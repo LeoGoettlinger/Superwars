@@ -10,6 +10,8 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.network.chat.Component;
 import net.samplecraft.superwars.component.ManaComponent;
 import net.samplecraft.superwars.component.QuirkComponent;
+import net.samplecraft.superwars.config.ConfigManager;
+import net.samplecraft.superwars.config.PartyConfig;
 import net.samplecraft.superwars.config.SuperwarsConfig;
 import net.samplecraft.superwars.quest.Quest;
 import net.samplecraft.superwars.quest.QuestManager;
@@ -84,9 +86,30 @@ public class PartyManager {
         public boolean isMember(UUID u) { return members.contains(u); }
         public int size()               { return members.size(); }
 
-        /** Bonus MP multiplier: +15% per extra member, max +45% at 4. */
+        /** Bonus MP multiplier, respecting the configured per-member amount and total cap. */
         public float mpBonus() {
-            return 1f + Math.max(0, (members.size() - 1)) * (SuperwarsConfig.get().partyMpBonusPerMemberPercent / 100f);
+            return mpBonusForSize(members.size());
+        }
+
+        int mpBonusPercentForSize(int partySize) {
+            PartyConfig config = ConfigManager.getParty();
+            int perMember = config != null ? config.mpBonusPercentPerMember
+                : SuperwarsConfig.get().partyMpBonusPerMemberPercent;
+            int maximum = config != null ? config.maxMpBonusPercent : 75;
+            return PartyBonusPolicy.bonusPercent(partySize, perMember, maximum);
+        }
+
+        private float mpBonusForSize(int partySize) {
+            return 1f + mpBonusPercentForSize(partySize) / 100f;
+        }
+
+        /** Remove a member's saved membership data and return their name for notifications. */
+        String removeMemberRecord(UUID memberId) {
+            String name = memberNames.getOrDefault(memberId, "A member");
+            members.remove(memberId);
+            memberNames.remove(memberId);
+            offlineTicks.remove(memberId);
+            return name;
         }
     }
 
@@ -158,7 +181,7 @@ public class PartyManager {
             "\n§6§l⚡ PARTY INVITE ⚡\n" +
             "§e" + leader.getName().getString() + " §7invites you to their party!\n" +
             "§7Members: §f" + party.size() + "§7/§f" + SuperwarsConfig.get().maxPartySize + "\n" +
-            "§7MP Bonus: §a+" + (party.size() * SuperwarsConfig.get().partyMpBonusPerMemberPercent) + "%\n" +
+            "§7MP Bonus: §a+" + party.mpBonusPercentForSize(party.size() + 1) + "%\n" +
             "§7Type §f/party accept §7to join. §8(60s)"), false);
         SoundUtil.questComplete(invitee);
         return true;
@@ -447,16 +470,17 @@ public class PartyManager {
             }
         }
         toRemove.forEach(uuid -> {
-            party.members.remove(uuid);
-            party.memberNames.remove(uuid);
+            String memberName = party.removeMemberRecord(uuid);
             PLAYER_PARTY.remove(uuid);
-            broadcastParty(party, "§8" + party.memberNames.getOrDefault(uuid, "A member") +
-                " was removed from the party (offline too long).", server);
-            if (party.members.isEmpty()) PARTIES.remove(party.id);
-            else if (party.leaderUuid.equals(uuid) && !party.members.isEmpty()) {
+            if (party.members.isEmpty()) {
+                PARTIES.remove(party.id);
+            } else if (party.leaderUuid.equals(uuid)) {
                 party.leaderUuid = party.members.get(0);
             }
+            broadcastParty(party, "§8" + memberName +
+                " was removed from the party (offline too long).", server);
         });
+        if (!toRemove.isEmpty()) save();
     }
 
     private static void tickSharedMana(Party party, MinecraftServer server) {
