@@ -2,6 +2,7 @@ package net.samplecraft.superwars.component;
 
 import com.google.gson.JsonObject;
 import com.mojang.serialization.JsonOps;
+import net.samplecraft.superwars.config.ConfigManager;
 
 /** Persistence regressions for component round trips and malformed saved values. */
 public final class ComponentPersistenceSelfTest {
