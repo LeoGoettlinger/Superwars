@@ -2,7 +2,6 @@ package net.samplecraft.superwars.component;
 
 import com.google.gson.JsonObject;
 import com.mojang.serialization.JsonOps;
-import net.samplecraft.superwars.config.ConfigManager;
 
 /** Persistence regressions for component round trips and malformed saved values. */
 public final class ComponentPersistenceSelfTest {
@@ -160,17 +159,12 @@ public final class ComponentPersistenceSelfTest {
 
     private static void verifiesSharedManaRespectsDepletionLockout() {
         ManaComponent component = new ManaComponent(null);
-        float threshold = ConfigManager.getMana() != null
-            ? ConfigManager.getMana().lockoutThreshold : 10f;
-        component.syncSharedMana(0f);
+        float threshold = 10f;
+        component.syncSharedMana(0f, threshold);
         require(component.isLockedOut(), "An empty shared Mana allocation must preserve depletion lockout");
-        if (threshold > 0f) {
-            component.syncSharedMana(threshold / 2f);
-            require(component.isLockedOut(), "Below-threshold shared Mana must not clear an existing lockout");
-            component.syncSharedMana(threshold);
-        } else {
-            component.syncSharedMana(1f);
-        }
+        component.syncSharedMana(threshold / 2f, threshold);
+        require(component.isLockedOut(), "Below-threshold shared Mana must not clear an existing lockout");
+        component.syncSharedMana(threshold, threshold);
         require(!component.isLockedOut(), "Shared Mana at the configured recovery threshold must clear lockout");
     }
 
