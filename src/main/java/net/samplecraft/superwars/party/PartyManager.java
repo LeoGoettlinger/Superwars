@@ -585,11 +585,9 @@ public class PartyManager {
         Party party = PARTIES.get(partyId);
         if (party == null || party.size() <= 1) return;
 
-        // Share BOSS and COMBAT type quests only
-        boolean shareable = type == Quest.Type.KILL_ELDER_GUARDIAN
-            || type == Quest.Type.DEFEAT_WARDEN || type == Quest.Type.KILL_MOBS_WITH_QUIRK
-            || type == Quest.Type.SURVIVE_RAID;
-        if (!shareable) return;
+        PartyConfig config = partyConfig();
+        String[] configuredTypes = config != null ? config.sharedQuestTypes : null;
+        if (!PartyQuestPolicy.isShareable(type != null ? type.name() : null, configuredTypes)) return;
 
         for (UUID memberId : party.members) {
             if (memberId.equals(player.getUUID())) continue;

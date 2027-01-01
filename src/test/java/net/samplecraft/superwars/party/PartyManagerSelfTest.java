@@ -20,6 +20,13 @@ public final class PartyManagerSelfTest {
         require(PartyBonusPolicy.multiplier(4, -5, 75) == 1f
                 && PartyBonusPolicy.multiplier(4, 15, -1) == 1f,
             "Invalid negative bonus settings must never reduce MP rewards");
+        require(PartyQuestPolicy.isShareable("kill_elder_guardian", null)
+                && !PartyQuestPolicy.isShareable("complete_daily", null),
+            "Default party quest-sharing types must be enforced case-insensitively");
+        require(PartyQuestPolicy.isShareable("COMPLETE_DAILY", new String[]{" complete_daily "})
+                && !PartyQuestPolicy.isShareable("KILL_ELDER_GUARDIAN", new String[]{"COMPLETE_DAILY"})
+                && !PartyQuestPolicy.isShareable("SURVIVE_RAID", new String[0]),
+            "Party quest-sharing configuration must support custom allowlists and explicit disablement");
 
         float[] balanced = SharedManaPolicy.distribute(50d, new float[]{100f, 100f});
         require(Math.abs(balanced[0] - 25f) < 0.001f && Math.abs(balanced[1] - 25f) < 0.001f,
