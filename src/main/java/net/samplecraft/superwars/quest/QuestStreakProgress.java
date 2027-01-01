@@ -14,7 +14,9 @@ final class QuestStreakProgress {
         int safeStreak = Math.max(0, currentStreak);
         if (today.equals(lastCompletion)) return new Advance(safeStreak, false);
 
-        int nextStreak = today.minusDays(1).equals(lastCompletion)
+        boolean completedYesterday = today.isAfter(LocalDate.MIN)
+            && today.minusDays(1).equals(lastCompletion);
+        int nextStreak = completedYesterday
             ? (safeStreak == Integer.MAX_VALUE ? Integer.MAX_VALUE : safeStreak + 1)
             : 1;
         return new Advance(nextStreak, true);

@@ -18,6 +18,14 @@ public final class QuestStreakProgressSelfTest {
             "A missed calendar day must restart the streak");
         check(QuestStreakProgress.advance(4, today.plusDays(1), today), 1, true,
             "A future saved completion date must not freeze streak progress");
+        check(QuestStreakProgress.advance(4, LocalDate.of(2024, 2, 29), LocalDate.of(2024, 3, 1)), 5, true,
+            "Leap-day completion must continue on the next calendar day");
+        check(QuestStreakProgress.advance(7, null, LocalDate.MIN), 1, true,
+            "The earliest representable date must safely start a streak");
+        check(QuestStreakProgress.advance(7, LocalDate.MIN, LocalDate.MIN), 7, false,
+            "Same-day completion at the earliest representable date must remain idempotent");
+        check(QuestStreakProgress.advance(7, LocalDate.MAX.minusDays(1), LocalDate.MAX), 8, true,
+            "The latest representable date must safely continue from the prior day");
         check(QuestStreakProgress.advance(-3, today.minusDays(1), today), 1, true,
             "Malformed negative streak state must recover safely");
         check(QuestStreakProgress.advance(Integer.MAX_VALUE, today.minusDays(1), today),
