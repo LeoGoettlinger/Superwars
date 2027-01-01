@@ -85,10 +85,10 @@ public class DuelManager {
             this.mode             = mode;
             this.betAmount        = bet;
             this.state            = DuelState.PENDING;
-            var duelConfig = net.samplecraft.superwars.config.ConfigManager.getDuels();
-            int maxDurationSeconds = duelConfig != null
-                ? duelConfig.maxDurationSeconds : SuperwarsConfig.get().duelMaxDurationSeconds;
-            this.maxDurationTicks = DuelConfigPolicy.maxDurationTicks(maxDurationSeconds);
+            // Use the compatibility facade here so pure lifecycle self-tests can construct a Duel
+            // without eagerly initializing Fabric's config-directory environment.
+            this.maxDurationTicks = DuelConfigPolicy.maxDurationTicks(
+                SuperwarsConfig.get().duelMaxDurationSeconds);
         }
     }
 
