@@ -173,6 +173,14 @@ tasks.register('verifyDuelStats', JavaExec) {
     mainClass = 'net.samplecraft.superwars.duel.DuelStatsSelfTest'
 }
 
+tasks.register('verifyDuelDamagePolicy', JavaExec) {
+    group = 'verification'
+    description = 'Checks duel damage isolation for outsiders, opponents, warmup, and invalid amounts.'
+    dependsOn tasks.named('testClasses')
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'net.samplecraft.superwars.duel.DuelDamagePolicySelfTest'
+}
+
 tasks.matching { it.name == 'runServer' }.configureEach {
     dependsOn tasks.named('testClasses')
     classpath += sourceSets.test.output
@@ -190,6 +198,7 @@ tasks.named('check') {
     dependsOn tasks.named('verifyQuestStreakProgress')
     dependsOn tasks.named('verifyDuelChallenges')
     dependsOn tasks.named('verifyDuelStats')
+    dependsOn tasks.named('verifyDuelDamagePolicy')
 }
 
 java {

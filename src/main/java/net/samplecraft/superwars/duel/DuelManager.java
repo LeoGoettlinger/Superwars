@@ -552,19 +552,12 @@ public class DuelManager {
         boolean attackerInDuel = isInDuel(attacker.getUUID());
         boolean victimInDuel   = isInDuel(victim.getUUID());
 
-        // If victim is in a duel, only their opponent can hit them
-        if (victimInDuel && !attackerInDuel) return false; // block damage
-        if (attackerInDuel && !victimInDuel) return false; // attacker in duel, can't hit outsiders
-
-        if (!attackerInDuel) return true; // neither in duel, allow normal combat
-
-        // Both in duel — only the two participants in the same active duel may fight.
         Duel attackerDuel = PLAYER_DUELS.get(attacker.getUUID());
         Duel victimDuel = PLAYER_DUELS.get(victim.getUUID());
-        return attackerDuel != null && attackerDuel == victimDuel
-            && attackerDuel.state == DuelState.ACTIVE
-            && !attacker.getUUID().equals(victim.getUUID())
-            && Float.isFinite(amount) && amount > 0f;
+        return DuelDamagePolicy.shouldAllow(attackerInDuel, victimInDuel,
+            attackerDuel != null && attackerDuel == victimDuel,
+            attackerDuel != null && attackerDuel.state == DuelState.ACTIVE,
+            attacker.getUUID().equals(victim.getUUID()), amount);
     }
 
     /** Record damage only after the server confirms that the hit was applied. */
