@@ -105,13 +105,17 @@ public class DuelArena {
             return;
         }
 
-        // Teleport back
-        player.teleportTo(state.position.x, state.position.y, state.position.z);
-        player.setYRot(state.yaw);
-        player.setXRot(state.pitch);
+        var duelConfig = net.samplecraft.superwars.config.ConfigManager.getDuels();
+        if (duelConfig == null || duelConfig.saveRestorePosition) {
+            player.teleportTo(state.position.x, state.position.y, state.position.z);
+            player.setYRot(state.yaw);
+            player.setXRot(state.pitch);
+        }
 
-        // Restore health (grant at least 4 hearts to prevent immediate death)
-        player.setHealth(Math.max(8f, state.health));
+        // Respect the configured post-duel floor, clamped to the player's current max health.
+        float minimumHealth = duelConfig != null ? duelConfig.postDuelMinHp : 8f;
+        player.setHealth(DuelArenaPolicy.restoredHealth(
+            state.health, player.getMaxHealth(), minimumHealth));
 
         // Restore food, inventory, and experience according to duel settings.
         player.getFoodData().setFoodLevel(state.foodLevel);
@@ -171,8 +175,10 @@ public class DuelArena {
         net.samplecraft.superwars.config.SuperwarsConfig cfg =
             net.samplecraft.superwars.config.SuperwarsConfig.get();
 
-        // If arena positions are configured, use them
-        if (cfg.duelArenaPos1X != 0 || cfg.duelArenaPos1Y != 0) {
+        // Only use the fixed arena when both configured spawn points are complete and finite.
+        if (DuelArenaPolicy.hasCompleteArena(
+                cfg.duelArenaPos1X, cfg.duelArenaPos1Y, cfg.duelArenaPos1Z,
+                cfg.duelArenaPos2X, cfg.duelArenaPos2Y, cfg.duelArenaPos2Z)) {
             challenger.teleportTo(cfg.duelArenaPos1X, cfg.duelArenaPos1Y, cfg.duelArenaPos1Z);
             defender.teleportTo(cfg.duelArenaPos2X, cfg.duelArenaPos2Y, cfg.duelArenaPos2Z);
         }

@@ -189,6 +189,14 @@ tasks.register('verifyDuelDamagePolicy', JavaExec) {
     mainClass = 'net.samplecraft.superwars.duel.DuelDamagePolicySelfTest'
 }
 
+tasks.register('verifyDuelArenaPolicy', JavaExec) {
+    group = 'verification'
+    description = 'Checks configured duel post-match health restoration bounds.'
+    dependsOn tasks.named('testClasses')
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'net.samplecraft.superwars.duel.DuelArenaPolicySelfTest'
+}
+
 tasks.register('verifyPartyManager', JavaExec) {
     group = 'verification'
     description = 'Checks party bonus caps and offline-member cleanup state.'
@@ -216,6 +224,7 @@ tasks.named('check') {
     dependsOn tasks.named('verifyDuelChallenges')
     dependsOn tasks.named('verifyDuelStats')
     dependsOn tasks.named('verifyDuelDamagePolicy')
+    dependsOn tasks.named('verifyDuelArenaPolicy')
     dependsOn tasks.named('verifyPartyManager')
 }
 
