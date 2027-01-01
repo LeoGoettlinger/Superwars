@@ -16,6 +16,18 @@ public final class QuestProgressSelfTest {
             "Progress must saturate at the target instead of overflowing");
         require(!quest.addProgress(1), "A completed quest must not complete and reward again");
 
+        Quest maxTarget = newQuest(Integer.MAX_VALUE, Integer.MAX_VALUE);
+        maxTarget.setProgress(Integer.MAX_VALUE - 2);
+        require(!maxTarget.addProgress(1) && maxTarget.getProgress() == Integer.MAX_VALUE - 1
+                && !maxTarget.isComplete(),
+            "Progress near an Integer.MAX_VALUE goal must advance without premature overflow");
+        require(maxTarget.addProgress(10) && maxTarget.getProgress() == Integer.MAX_VALUE
+                && maxTarget.isComplete() && maxTarget.getProgressPercent() == 1f,
+            "A maximum-sized goal must clamp and complete exactly at its target");
+        maxTarget.setComplete(false);
+        require(maxTarget.isComplete() && maxTarget.getProgress() == Integer.MAX_VALUE,
+            "A completed maximum-sized quest must not be reopened by restored false state");
+
         Quest invalidTarget = newQuest(0, -20);
         require(invalidTarget.getTarget() > 0, "Non-positive targets must be normalized to a usable goal");
         require(invalidTarget.getRewardMp() >= 0, "Negative rewards must be normalized to zero");
