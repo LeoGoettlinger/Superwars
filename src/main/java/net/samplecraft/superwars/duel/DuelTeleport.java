@@ -17,7 +17,7 @@ final class DuelTeleport {
         if (server == null) return false;
         ServerLevel destination = server.getLevel(dimension);
         if (destination == null) return false;
-        player.teleportTo(destination, x, y, z, Set.of(), yaw, pitch);
+        player.teleportTo(destination, x, y, z, Set.of(), yaw, pitch, false);
         return true;
     }
 }
