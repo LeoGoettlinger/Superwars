@@ -133,10 +133,50 @@ public final class DuelStatsSelfTest {
 
         expectIllegalArgument(() -> DuelStats.recordResult(rankedWinner, "same", rankedWinner, "same",
             false, false, 0, 0, 0f, 0f, 0f, 0f));
+        verifyConfiguredEloSettings();
         verifyPersistenceRoundTripAndSanitization();
 
         DuelStats.clearAllState();
         System.out.println("PASS: duel result stats cover casual/ranked ELO, draws, damage, MP, leaderboard, and invalid IDs");
+    }
+
+    private static void verifyConfiguredEloSettings() {
+        var config = net.samplecraft.superwars.config.SuperwarsConfig.get();
+        int oldKFactor = config.duelEloKFactor;
+        int oldStarting = config.duelEloStartingValue;
+        int oldMinimum = config.duelEloMinimum;
+        try {
+            config.duelEloKFactor = 40;
+            config.duelEloStartingValue = 1_250;
+            config.duelEloMinimum = 1_100;
+            DuelStats.clearAllState();
+            UUID winnerId = UUID.randomUUID();
+            UUID loserId = UUID.randomUUID();
+            require(DuelStats.get(winnerId).elo == 1_250,
+                "New duel stats must use the configured starting ELO");
+            require(DuelEloPolicy.minimumElo(1_100) == 1_100
+                    && DuelEloPolicy.startingElo(500, 1_100) == 1_100
+                    && DuelEloPolicy.startingElo(20_000, 0) == 1_000
+                    && DuelEloPolicy.kFactor(40) == 40
+                    && DuelEloPolicy.kFactor(-1) == 32,
+                "ELO settings must be normalized to supported bounds");
+
+            DuelStats.recordResult(winnerId, "ConfiguredWinner", loserId, "ConfiguredLoser",
+                false, true, 0, 0, 0f, 0f, 0f, 0f);
+            require(DuelStats.get(winnerId).elo == 1_270 && DuelStats.get(loserId).elo == 1_230,
+                "Ranked result changes must use the configured K-factor");
+
+            config.duelEloMinimum = 1_300;
+            DuelStats.recordResult(winnerId, "ConfiguredWinner", loserId, "ConfiguredLoser",
+                false, true, 0, 0, 0f, 0f, 0f, 0f);
+            require(DuelStats.get(winnerId).elo >= 1_300 && DuelStats.get(loserId).elo >= 1_300,
+                "ELO updates must respect the configured rating floor");
+        } finally {
+            config.duelEloKFactor = oldKFactor;
+            config.duelEloStartingValue = oldStarting;
+            config.duelEloMinimum = oldMinimum;
+            DuelStats.clearAllState();
+        }
     }
 
     private static void verifyPersistenceRoundTripAndSanitization() throws Exception {

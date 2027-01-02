@@ -34,12 +34,15 @@ public final class DuelConfigPolicySelfTest {
                 && DuelConfigPolicy.drawReward(Integer.MAX_VALUE) == 15,
             "Draw rewards must use the dedicated config value and reject unsafe amounts");
         require(DuelConfigPolicy.isolateDamage(duelConfig)
-                && DuelConfigPolicy.broadcastResults(duelConfig),
+                && DuelConfigPolicy.broadcastResults(duelConfig)
+                && DuelConfigPolicy.broadcastEloChanges(duelConfig),
             "Missing or default duel config must preserve safe combat and broadcast defaults");
         duelConfig.isolateDuelDamage = false;
         duelConfig.broadcastResults = false;
+        duelConfig.broadcastEloChanges = false;
         require(!DuelConfigPolicy.isolateDamage(duelConfig)
-                && !DuelConfigPolicy.broadcastResults(duelConfig),
+                && !DuelConfigPolicy.broadcastResults(duelConfig)
+                && !DuelConfigPolicy.broadcastEloChanges(duelConfig),
             "Duel damage isolation and result broadcasting settings must be honored");
         System.out.println("PASS: duel runtime config boundaries are enforced");
     }

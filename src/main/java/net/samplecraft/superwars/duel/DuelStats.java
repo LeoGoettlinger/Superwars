@@ -4,6 +4,7 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.server.MinecraftServer;
 import net.samplecraft.superwars.SuperwarsMain;
+import net.samplecraft.superwars.config.SuperwarsConfig;
 
 import java.nio.file.*;
 import java.time.Instant;
@@ -31,10 +32,6 @@ import java.util.concurrent.ConcurrentHashMap;
  */
 public class DuelStats {
 
-    private static final int BASE_ELO = 1000;
-    private static final int MAX_ELO = 10_000;
-    private static final int K_FACTOR = 32;
-
     public record HistoryEntry(
         String opponentName,
         String result,      // "WIN", "LOSS", "DRAW"
@@ -54,7 +51,7 @@ public class DuelStats {
         public int wins          = 0;
         public int losses        = 0;
         public int draws         = 0;
-        public int elo           = BASE_ELO;
+        public int elo           = configuredStartingElo();
         public int totalMpWon    = 0;
         public int totalMpLost   = 0;
         public float peakDamage  = 0f;
@@ -131,8 +128,9 @@ public class DuelStats {
         double winnerResult   = isDraw ? 0.5 : 1.0;
         double loserResult    = isDraw ? 0.5 : 0.0;
 
-        int winnerEloDelta = ranked ? (int) Math.round(K_FACTOR * (winnerResult - winnerExpected)) : 0;
-        int loserEloDelta  = ranked ? (int) Math.round(K_FACTOR * (loserResult  - loserExpected)) : 0;
+        int kFactor = DuelEloPolicy.kFactor(SuperwarsConfig.get().duelEloKFactor);
+        int winnerEloDelta = ranked ? (int) Math.round(kFactor * (winnerResult - winnerExpected)) : 0;
+        int loserEloDelta  = ranked ? (int) Math.round(kFactor * (loserResult  - loserExpected)) : 0;
         float safeWinnerPeak = Float.isFinite(winnerPeakDmg) ? Math.max(0f, winnerPeakDmg) : 0f;
         float safeLoserPeak = Float.isFinite(loserPeakDmg) ? Math.max(0f, loserPeakDmg) : 0f;
         float safeWinnerTotal = Float.isFinite(winnerTotalDmg) ? Math.max(0f, winnerTotalDmg) : 0f;
@@ -178,8 +176,13 @@ public class DuelStats {
             .toList();
     }
 
+    private static int configuredStartingElo() {
+        SuperwarsConfig config = SuperwarsConfig.get();
+        return DuelEloPolicy.startingElo(config.duelEloStartingValue, config.duelEloMinimum);
+    }
+
     private static int boundedElo(long elo) {
-        return (int) Math.max(0L, Math.min(MAX_ELO, elo));
+        return DuelEloPolicy.bound(elo, SuperwarsConfig.get().duelEloMinimum);
     }
 
     private static int saturatingIncrement(int value) {
@@ -257,7 +260,7 @@ public class DuelStats {
                     s.wins = Math.max(0, p.getInt("wins").orElse(0));
                     s.losses = Math.max(0, p.getInt("losses").orElse(0));
                     s.draws = Math.max(0, p.getInt("draws").orElse(0));
-                    s.elo = boundedElo(p.getInt("elo").orElse(BASE_ELO));
+                    s.elo = boundedElo(p.getInt("elo").orElse(configuredStartingElo()));
                     s.totalMpWon = Math.max(0, p.getInt("totalMpWon").orElse(0));
                     s.totalMpLost = Math.max(0, p.getInt("totalMpLost").orElse(0));
                     float loadedPeak = p.getFloat("peakDamage").orElse(0f);

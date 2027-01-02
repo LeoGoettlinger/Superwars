@@ -498,12 +498,16 @@ public class DuelManager {
         UUID   winnerId   = winner != null ? winner.getUUID() : duel.challengerId;
         UUID   loserId    = loser  != null ? loser.getUUID()  : duel.defenderId;
         boolean challengerWon = winnerId.equals(duel.challengerId);
+        int winnerEloBefore = DuelStats.get(winnerId).elo;
+        int loserEloBefore = DuelStats.get(loserId).elo;
         float winnerPeak = challengerWon ? duel.challengerPeakDmg : duel.defenderPeakDmg;
         float loserPeak = challengerWon ? duel.defenderPeakDmg : duel.challengerPeakDmg;
         float winnerTotal = challengerWon ? duel.challengerTotalDmg : duel.defenderTotalDmg;
         float loserTotal = challengerWon ? duel.defenderTotalDmg : duel.challengerTotalDmg;
         DuelStats.recordResult(winnerId, winnerName, loserId, loserName, false,
             duel.mode == DuelMode.RANKED, winMp, loseMp, winnerPeak, loserPeak, winnerTotal, loserTotal);
+        long winnerEloChange = (long) DuelStats.get(winnerId).elo - winnerEloBefore;
+        long loserEloChange = (long) DuelStats.get(loserId).elo - loserEloBefore;
 
         // Send messages
         if (winner != null) {
@@ -519,6 +523,12 @@ public class DuelManager {
             " §6defeats §f" + loserName + " §8(" + reason + ")";
         if (duel.mode == DuelMode.RANKED) {
             broadcastMsg += " §d[RANKED]";
+            if (DuelConfigPolicy.broadcastEloChanges(
+                    net.samplecraft.superwars.config.ConfigManager.getDuels())) {
+                broadcastMsg += " §d[ELO " + (winnerEloChange >= 0 ? "+" : "")
+                    + winnerEloChange + " / " + (loserEloChange >= 0 ? "+" : "")
+                    + loserEloChange + "]";
+            }
         }
         if (DuelConfigPolicy.broadcastResults(
                 net.samplecraft.superwars.config.ConfigManager.getDuels())) {

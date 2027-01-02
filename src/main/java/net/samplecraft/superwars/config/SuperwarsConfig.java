@@ -102,6 +102,9 @@ public class SuperwarsConfig {
     public int    duelWinMp;
     public int    duelLoseMp;
     public int    duelMaxDurationSeconds;
+    public int    duelEloKFactor = 32;
+    public int    duelEloStartingValue = 1000;
+    public int    duelEloMinimum = 0;
     public double duelArenaPos1X;
     public double duelArenaPos1Y;
     public double duelArenaPos1Z;
@@ -188,6 +191,9 @@ public class SuperwarsConfig {
         c.duelWinMp                       = d.winMpReward;
         c.duelLoseMp                      = d.loseMpReward;
         c.duelMaxDurationSeconds          = d.maxDurationSeconds;
+        c.duelEloKFactor                   = d.eloKFactor;
+        c.duelEloStartingValue             = d.eloStartingValue;
+        c.duelEloMinimum                   = d.eloMinimum;
         c.duelArenaPos1X                  = d.arenaPos1X;
         c.duelArenaPos1Y                  = d.arenaPos1Y;
         c.duelArenaPos1Z                  = d.arenaPos1Z;

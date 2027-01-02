@@ -41,6 +41,10 @@ final class DuelConfigPolicy {
         return config == null || config.broadcastResults;
     }
 
+    static boolean broadcastEloChanges(net.samplecraft.superwars.config.DuelsConfig config) {
+        return config == null || config.broadcastEloChanges;
+    }
+
     static int drawReward(int configuredReward) {
         return configuredReward >= 0 && configuredReward <= 1_000_000 ? configuredReward : 15;
     }
