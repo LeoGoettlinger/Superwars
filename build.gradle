@@ -165,6 +165,14 @@ tasks.register('verifyQuestStreakProgress', JavaExec) {
     mainClass = 'net.samplecraft.superwars.quest.QuestStreakProgressSelfTest'
 }
 
+tasks.register('verifyQuestRefreshPolicy', JavaExec) {
+    group = 'verification'
+    description = 'Checks daily and weekly quest refreshes across delayed server-tick checks.'
+    dependsOn tasks.named('testClasses')
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'net.samplecraft.superwars.quest.QuestRefreshPolicySelfTest'
+}
+
 tasks.register('verifyDuelChallenges', JavaExec) {
     group = 'verification'
     description = 'Checks pending duel challenge mode/stake preservation, expiry, exclusivity, and cleanup.'
@@ -237,6 +245,7 @@ tasks.named('check') {
     dependsOn tasks.named('verifyComponentPersistence')
     dependsOn tasks.named('verifyQuestProgress')
     dependsOn tasks.named('verifyQuestStreakProgress')
+    dependsOn tasks.named('verifyQuestRefreshPolicy')
     dependsOn tasks.named('verifyDuelChallenges')
     dependsOn tasks.named('verifyDuelStats')
     dependsOn tasks.named('verifyDuelDamagePolicy')

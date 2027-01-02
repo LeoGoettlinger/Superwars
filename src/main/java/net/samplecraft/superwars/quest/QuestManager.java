@@ -43,23 +43,20 @@ public class QuestManager {
 
         // Parse daily reset time
         try {
-            String[] parts = cfg.dailyResetTimeUtc.split(":");
-            int hour = Integer.parseInt(parts[0]);
-            int minute = Integer.parseInt(parts[1]);
-
-            // Daily check
-            if (lastDailyReset != null && now.getHour() == hour && now.getMinute() == minute
-                && now.toLocalDate().isAfter(lastDailyReset.toLocalDate())) {
+            LocalTime resetTime = LocalTime.parse(cfg.dailyResetTimeUtc);
+            LocalDateTime dailyResetAt = QuestRefreshPolicy.dailyResetAt(now.toLocalDate(), resetTime);
+            if (QuestRefreshPolicy.isDue(now, lastDailyReset, dailyResetAt)) {
                 refreshDaily(server);
-                lastDailyReset = now;
+                lastDailyReset = dailyResetAt;
             }
 
-            // Weekly check (Monday)
-            if (now.getDayOfWeek() == DayOfWeek.valueOf(cfg.weeklyResetDay)
-                && now.getHour() == hour && now.getMinute() == minute
-                && (lastWeeklyReset == null || now.toLocalDate().isAfter(lastWeeklyReset.toLocalDate()))) {
+            // Refresh against the most recent scheduled boundary, even if the tick misses its minute.
+            DayOfWeek weeklyResetDay = DayOfWeek.valueOf(cfg.weeklyResetDay);
+            LocalDateTime weeklyResetAt = QuestRefreshPolicy.latestWeeklyResetAt(
+                now.toLocalDate(), weeklyResetDay, resetTime);
+            if (QuestRefreshPolicy.isDue(now, lastWeeklyReset, weeklyResetAt)) {
                 refreshWeekly(server);
-                lastWeeklyReset = now;
+                lastWeeklyReset = weeklyResetAt;
             }
         } catch (Exception e) {
             // Parsing error — skip
