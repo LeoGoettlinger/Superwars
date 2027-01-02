@@ -249,8 +249,16 @@ public class PartyManager {
         Party party = PARTIES.get(partyId);
         if (party == null) {
             player.sendSystemMessage(Component.literal("§cParty no longer exists.")); return false; }
-        if (party.isFull()) {
-            player.sendSystemMessage(Component.literal("§cParty is now full!")); return false; }
+        boolean alreadyInParty = PLAYER_PARTY.containsKey(player.getUUID());
+        boolean partyFull = party.isFull();
+        if (!PartyInvitePolicy.canJoin(alreadyInParty, partyFull)) {
+            if (alreadyInParty) {
+                player.sendSystemMessage(Component.literal("§cYou are already in a party; the invite was cancelled."));
+            } else {
+                player.sendSystemMessage(Component.literal("§cParty is now full!"));
+            }
+            return false;
+        }
 
         party.members.add(player.getUUID());
         party.memberNames.put(player.getUUID(), player.getName().getString());
@@ -471,7 +479,9 @@ public class PartyManager {
         if (target.getUUID().equals(player.getUUID())) {
             player.sendSystemMessage(Component.literal("§cYou can't teleport to yourself!")); return false; }
 
-        player.teleportTo(target.getX(), target.getY(), target.getZ());
+        player.teleportTo((net.minecraft.server.level.ServerLevel) target.level(),
+            target.getX(), target.getY(), target.getZ(), java.util.Set.of(),
+            target.getYRot(), target.getXRot(), false);
         player.sendSystemMessage(Component.literal("§7Teleported to §e" + target.getName().getString() + "§7."));
         target.sendSystemMessage(Component.literal("§7" + player.getName().getString() + " §7teleported to you."));
         return true;

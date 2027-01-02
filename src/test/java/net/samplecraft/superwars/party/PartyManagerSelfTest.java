@@ -22,6 +22,10 @@ public final class PartyManagerSelfTest {
         require(PartyBonusPolicy.multiplier(4, -5, 75) == 1f
                 && PartyBonusPolicy.multiplier(4, 15, -1) == 1f,
             "Invalid negative bonus settings must never reduce MP rewards");
+        require(PartyInvitePolicy.canJoin(false, false)
+                && !PartyInvitePolicy.canJoin(true, false)
+                && !PartyInvitePolicy.canJoin(false, true),
+            "Accepting an invite must recheck existing membership and current party capacity");
         require(PartyQuestPolicy.isShareable("kill_elder_guardian", null)
                 && !PartyQuestPolicy.isShareable("complete_daily", null),
             "Default party quest-sharing types must be enforced case-insensitively");
