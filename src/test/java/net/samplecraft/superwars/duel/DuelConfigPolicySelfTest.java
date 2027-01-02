@@ -14,6 +14,18 @@ public final class DuelConfigPolicySelfTest {
         require(DuelConfigPolicy.warmupTicks(0) == 0 && DuelConfigPolicy.warmupTicks(1_200) == 1_200
                 && DuelConfigPolicy.warmupTicks(-1) == 80 && DuelConfigPolicy.warmupTicks(1_201) == 80,
             "Warmup settings must accept valid bounds and safely repair invalid values");
+        require(DuelConfigPolicy.warmupEffectTicks(0) == 1
+                && DuelConfigPolicy.warmupEffectTicks(1_200) == 1_200
+                && DuelConfigPolicy.warmupEffectTicks(-1) == 80,
+            "Warmup effects must last through the configured countdown, including an immediate-start duel");
+        var arenaConfig = new net.samplecraft.superwars.config.DuelsConfig();
+        require(DuelConfigPolicy.canStartInPlace(true, arenaConfig)
+                && !DuelConfigPolicy.canStartInPlace(false, arenaConfig),
+            "Players in different dimensions must not start an in-place duel without an arena");
+        arenaConfig.arenaPos1Y = 64;
+        arenaConfig.arenaPos2Y = 64;
+        require(DuelConfigPolicy.canStartInPlace(false, arenaConfig),
+            "A complete configured arena must permit duels across dimensions");
         require(DuelConfigPolicy.maxDurationTicks(120) == 2_400
                 && DuelConfigPolicy.maxDurationTicks(0) == 2_400,
             "Duel duration must honor valid config and default invalid values");

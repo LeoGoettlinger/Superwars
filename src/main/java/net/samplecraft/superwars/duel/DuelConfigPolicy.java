@@ -13,6 +13,21 @@ final class DuelConfigPolicy {
         return ticks >= 0 && ticks <= 1_200 ? ticks : 80;
     }
 
+    static int warmupEffectTicks(int ticks) {
+        return Math.max(1, warmupTicks(ticks));
+    }
+
+    static boolean hasConfiguredArena(net.samplecraft.superwars.config.DuelsConfig config) {
+        return config != null && DuelArenaPolicy.hasCompleteArena(
+            config.arenaPos1X, config.arenaPos1Y, config.arenaPos1Z,
+            config.arenaPos2X, config.arenaPos2Y, config.arenaPos2Z);
+    }
+
+    static boolean canStartInPlace(boolean sameDimension,
+            net.samplecraft.superwars.config.DuelsConfig config) {
+        return sameDimension || hasConfiguredArena(config);
+    }
+
     static int maxDurationTicks(int seconds) {
         int safeSeconds = seconds >= 1 && seconds <= 3_600 ? seconds : 120;
         return safeSeconds * 20;

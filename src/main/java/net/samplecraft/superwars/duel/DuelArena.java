@@ -64,7 +64,8 @@ public class DuelArena {
             this.experienceProgress= player.experienceProgress;
 
             this.inventory = new ArrayList<>();
-            if (net.samplecraft.superwars.config.ConfigManager.getDuels().saveRestoreInventory) {
+            var duelConfig = net.samplecraft.superwars.config.ConfigManager.getDuels();
+            if (duelConfig == null || duelConfig.saveRestoreInventory) {
                 for (int slot = 0; slot < player.getInventory().getContainerSize(); slot++) {
                     this.inventory.add(player.getInventory().getItem(slot).copy());
                 }
@@ -126,7 +127,7 @@ public class DuelArena {
         // Restore food, inventory, and experience according to duel settings.
         player.getFoodData().setFoodLevel(state.foodLevel);
         player.getFoodData().setSaturation(state.saturation);
-        if (net.samplecraft.superwars.config.ConfigManager.getDuels().saveRestoreInventory
+        if ((duelConfig == null || duelConfig.saveRestoreInventory)
                 && !state.inventory.isEmpty()) {
             int slots = Math.min(state.inventory.size(), player.getInventory().getContainerSize());
             for (int slot = 0; slot < slots; slot++) {
@@ -160,11 +161,12 @@ public class DuelArena {
      * Apply duel warmup effects to a player.
      * During warmup, players are immune to damage and slowed.
      */
-    public static void applyWarmup(ServerPlayer player) {
+    public static void applyWarmup(ServerPlayer player, int warmupTicks) {
+        int effectDuration = DuelConfigPolicy.warmupEffectTicks(warmupTicks);
         player.addEffect(new MobEffectInstance(
-            MobEffects.RESISTANCE, 80, 4, false, false));   // 4s damage immunity
+            MobEffects.RESISTANCE, effectDuration, 4, false, false));
         player.addEffect(new MobEffectInstance(
-            MobEffects.SLOWNESS, 80, 6, false, false));     // can't move during countdown
+            MobEffects.SLOWNESS, effectDuration, 6, false, false));
     }
 
     /**
@@ -178,25 +180,19 @@ public class DuelArena {
     /** Teleport both players to configured arena positions if set in config. */
     public static void teleportToArena(ServerPlayer challenger, ServerPlayer defender,
                                         net.minecraft.server.level.ServerLevel world) {
-        net.samplecraft.superwars.config.SuperwarsConfig cfg =
-            net.samplecraft.superwars.config.SuperwarsConfig.get();
+        var duelConfig = net.samplecraft.superwars.config.ConfigManager.getDuels();
+        if (!DuelConfigPolicy.hasConfiguredArena(duelConfig)) return;
 
-        // Only use the fixed arena when both configured spawn points are complete and finite.
-        if (!DuelArenaPolicy.hasCompleteArena(
-                cfg.duelArenaPos1X, cfg.duelArenaPos1Y, cfg.duelArenaPos1Z,
-                cfg.duelArenaPos2X, cfg.duelArenaPos2Y, cfg.duelArenaPos2Z)) return;
-
-        ServerLevel arenaWorld = resolveArenaWorld(world,
-            net.samplecraft.superwars.config.ConfigManager.getDuels());
+        ServerLevel arenaWorld = resolveArenaWorld(world, duelConfig);
         if (!DuelTeleport.teleport(challenger, arenaWorld.dimension(),
-                cfg.duelArenaPos1X, cfg.duelArenaPos1Y, cfg.duelArenaPos1Z,
+                duelConfig.arenaPos1X, duelConfig.arenaPos1Y, duelConfig.arenaPos1Z,
                 challenger.getYRot(), challenger.getXRot())) {
-            challenger.teleportTo(cfg.duelArenaPos1X, cfg.duelArenaPos1Y, cfg.duelArenaPos1Z);
+            challenger.teleportTo(duelConfig.arenaPos1X, duelConfig.arenaPos1Y, duelConfig.arenaPos1Z);
         }
         if (!DuelTeleport.teleport(defender, arenaWorld.dimension(),
-                cfg.duelArenaPos2X, cfg.duelArenaPos2Y, cfg.duelArenaPos2Z,
+                duelConfig.arenaPos2X, duelConfig.arenaPos2Y, duelConfig.arenaPos2Z,
                 defender.getYRot(), defender.getXRot())) {
-            defender.teleportTo(cfg.duelArenaPos2X, cfg.duelArenaPos2Y, cfg.duelArenaPos2Z);
+            defender.teleportTo(duelConfig.arenaPos2X, duelConfig.arenaPos2Y, duelConfig.arenaPos2Z);
         }
     }
 

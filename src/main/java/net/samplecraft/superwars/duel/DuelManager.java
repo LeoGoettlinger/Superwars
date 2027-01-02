@@ -124,6 +124,12 @@ public class DuelManager {
         }
         if (challenger.getUUID().equals(defender.getUUID())) {
             challenger.sendSystemMessage(Component.literal("§cYou cannot duel yourself!")); return false; }
+        if (!DuelConfigPolicy.canStartInPlace(
+                challenger.level().dimension().equals(defender.level().dimension()), duelConfig)) {
+            challenger.sendSystemMessage(Component.literal(
+                "§cPlayers in different dimensions need a configured duel arena."));
+            return false;
+        }
 
         MinecraftServer server = ((net.minecraft.server.level.ServerLevel) defender.level()).getServer();
         if (server == null) return false;
@@ -189,6 +195,13 @@ public class DuelManager {
         ServerPlayer challenger = server.getPlayerList().getPlayer(challengerId);
         if (challenger == null) {
             defender.sendSystemMessage(Component.literal("§cChallenger is no longer online.")); return false; }
+        var duelConfig = net.samplecraft.superwars.config.ConfigManager.getDuels();
+        if (!DuelConfigPolicy.canStartInPlace(
+                challenger.level().dimension().equals(defender.level().dimension()), duelConfig)) {
+            defender.sendSystemMessage(Component.literal(
+                "§cPlayers in different dimensions need a configured duel arena."));
+            return false;
+        }
         if (isInDuel(challengerId) || isInDuel(defender.getUUID())) {
             defender.sendSystemMessage(Component.literal("§cA player is already in another duel.")); return false;
         }
@@ -207,7 +220,6 @@ public class DuelManager {
         // Create duel with the mode and wager that were actually challenged.
         Duel duel = new Duel(challengerId, defender.getUUID(), invitation.mode(), invitation.betAmount());
         duel.state = DuelState.WARMUP;
-        var duelConfig = net.samplecraft.superwars.config.ConfigManager.getDuels();
         int configuredWarmupTicks = duelConfig != null ? duelConfig.warmupTicks : 80;
         duel.warmupTicks = DuelConfigPolicy.warmupTicks(configuredWarmupTicks);
 
@@ -219,8 +231,8 @@ public class DuelManager {
         DuelArena.saveState(defender);
 
         // Apply warmup effects (damage immunity + slow)
-        DuelArena.applyWarmup(challenger);
-        DuelArena.applyWarmup(defender);
+        DuelArena.applyWarmup(challenger, duel.warmupTicks);
+        DuelArena.applyWarmup(defender, duel.warmupTicks);
 
         // Teleport to arena if configured
         DuelArena.teleportToArena(challenger, defender,
