@@ -115,20 +115,24 @@ public final class DuelChallengeTrackerSelfTest {
         UUID spectator = UUID.randomUUID();
         UUID firstTarget = UUID.randomUUID();
         UUID nextTarget = UUID.randomUUID();
+        var overworld = net.minecraft.resources.ResourceKey.<net.minecraft.world.level.Level>create(
+            net.minecraft.core.registries.Registries.DIMENSION,
+            net.minecraft.resources.Identifier.parse("minecraft:overworld"));
+        var nether = net.minecraft.resources.ResourceKey.<net.minecraft.world.level.Level>create(
+            net.minecraft.core.registries.Registries.DIMENSION,
+            net.minecraft.resources.Identifier.parse("minecraft:the_nether"));
         var first = new DuelSpectatorTracker.Session(firstTarget, null,
-            net.minecraft.world.level.Level.OVERWORLD,
-            new net.minecraft.world.phys.Vec3(12.5, 64, -9), 90f, 15f, null);
+            overworld, new net.minecraft.world.phys.Vec3(12.5, 64, -9), 90f, 15f, null);
         tracker.start(spectator, first);
         require(tracker.get(spectator) == first
-                && tracker.get(spectator).dimension().equals(net.minecraft.world.level.Level.OVERWORLD),
+                && tracker.get(spectator).dimension().equals(overworld),
             "A spectator session must retain the original return dimension, position, and target");
 
         var replacement = new DuelSpectatorTracker.Session(nextTarget, null,
-            net.minecraft.world.level.Level.NETHER,
-            new net.minecraft.world.phys.Vec3(-20, 70, 33), -45f, 5f, null);
+            nether, new net.minecraft.world.phys.Vec3(-20, 70, 33), -45f, 5f, null);
         tracker.start(spectator, replacement);
         require(tracker.get(spectator) == replacement
-                && tracker.get(spectator).dimension().equals(net.minecraft.world.level.Level.NETHER),
+                && tracker.get(spectator).dimension().equals(nether),
             "Replacing a spectator session must retain the new target and return dimension snapshot");
         require(tracker.finish(spectator) == replacement && tracker.get(spectator) == null,
             "Finishing spectating must return and remove its restoration snapshot");
