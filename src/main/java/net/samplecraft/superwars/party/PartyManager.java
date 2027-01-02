@@ -606,7 +606,7 @@ public class PartyManager {
             if (memberId.equals(player.getUUID())) continue;
             ServerPlayer member = server.getPlayerList().getPlayer(memberId);
             if (member != null) {
-                QuestManager.progressQuest(member, type, amount);
+                QuestManager.progressSharedQuest(member, type, amount);
                 member.sendSystemMessage(Component.literal("§6[Party] §7Quest credit shared from §e" +
                     player.getName().getString()), true);
             }

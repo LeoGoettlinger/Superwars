@@ -110,6 +110,16 @@ public class QuestManager {
 
     /** Mark a quest type complete for a player and reward MP. */
     public static void progressQuest(ServerPlayer player, Quest.Type type, int amount) {
+        applyQuestProgress(player, type, amount, true);
+    }
+
+    /** Apply shared party progress without recursively rebroadcasting the same credit. */
+    public static void progressSharedQuest(ServerPlayer player, Quest.Type type, int amount) {
+        applyQuestProgress(player, type, amount, false);
+    }
+
+    private static void applyQuestProgress(ServerPlayer player, Quest.Type type, int amount,
+                                           boolean shareCompletedQuest) {
         List<Quest> quests = PLAYER_QUESTS.get(player.getUUID());
         if (quests == null) return;
 
@@ -117,17 +127,18 @@ public class QuestManager {
             if (q.getType() == type && !q.isComplete()) {
                 boolean completed = q.addProgress(amount);
                 if (completed) {
-                    onQuestComplete(player, q);
+                    onQuestComplete(player, q, shareCompletedQuest);
                 }
                 break; // progress only the first matching active quest
             }
         }
     }
 
-    private static void onQuestComplete(ServerPlayer player, Quest quest) {
+    private static void onQuestComplete(ServerPlayer player, Quest quest, boolean shareCompletedQuest) {
         TOTAL_COMPLETED.merge(player.getUUID(), 1, Integer::sum);
-        // Share quest credit with party members for boss/combat quests
-        if (((net.minecraft.server.level.ServerLevel) player.level()).getServer() != null) {
+        // Only original gameplay credit fans out; party-shared credit must not recurse.
+        if (shareCompletedQuest
+                && ((net.minecraft.server.level.ServerLevel) player.level()).getServer() != null) {
             net.samplecraft.superwars.party.PartyManager.shareQuestCredit(
                 player, quest.getType(), 1, ((net.minecraft.server.level.ServerLevel) player.level()).getServer());
         }
