@@ -141,21 +141,25 @@ public class SuperwarsWorldEvents {
                 && !SuperwarsConfig.get().opAssignOnly) {
             // Use banlist-aware random selection
             String randomId = net.samplecraft.superwars.admin.QuirkBanList.getRandomUnbanned();
-            qc.setQuirk(randomId);
-            qc.getQuirk().applyPassive(player, qc);
-            player.sendSystemMessage(Component.literal(
-                "\n§6════════════════════════════════\n" +
-                "§e    ⚡ WELCOME TO SUPERWARS V3 ⚡\n" +
-                "§6════════════════════════════════\n" +
-                "§7You have been assigned the Quirk:\n" +
-                "§b  ➤ §e" + qc.getQuirk().getDisplayName() + "\n" +
-                "§7Press §fF §7to use your Quirk!\n" +
-                "§7Type §f/quests §7to see your daily quests.\n" +
-                "§7Type §f/qstats §7for your stats.\n" +
-                "§6════════════════════════════════"), false);
+            if (randomId == null) {
+                player.sendSystemMessage(Component.literal(
+                    "§cNo Quirks are currently available for random assignment. Ask an admin to unban one."));
+            } else {
+                qc.setQuirk(randomId);
+                qc.getQuirk().applyPassive(player, qc);
+                player.sendSystemMessage(Component.literal(
+                    "\n§6════════════════════════════════\n" +
+                    "§e    ⚡ WELCOME TO SUPERWARS V3 ⚡\n" +
+                    "§6════════════════════════════════\n" +
+                    "§7You have been assigned the Quirk:\n" +
+                    "§b  ➤ §e" + qc.getQuirk().getDisplayName() + "\n" +
+                    "§7Press §fF §7to use your Quirk!\n" +
+                    "§7Type §f/quests §7to see your daily quests.\n" +
+                    "§7Type §f/qstats §7for your stats.\n" +
+                    "§6════════════════════════════════"), false);
 
-            // Welcome sound
-            SoundUtil.questComplete(player);
+                SoundUtil.questComplete(player);
+            }
         } else if (qc.getQuirkId() != null) {
             // Returning player — reapply passive (lost on server restart)
             try {

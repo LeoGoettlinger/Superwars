@@ -213,6 +213,14 @@ tasks.register('verifyPartyManager', JavaExec) {
     mainClass = 'net.samplecraft.superwars.party.PartyManagerSelfTest'
 }
 
+tasks.register('verifyQuirkBanPolicy', JavaExec) {
+    group = 'verification'
+    description = 'Checks random Quirk selection respects the ban list when no eligible Quirks remain.'
+    dependsOn tasks.named('testClasses')
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'net.samplecraft.superwars.admin.QuirkBanPolicySelfTest'
+}
+
 tasks.matching { it.name == 'runServer' }.configureEach {
     dependsOn tasks.named('testClasses')
     classpath += sourceSets.test.output
@@ -235,6 +243,7 @@ tasks.named('check') {
     dependsOn tasks.named('verifyDuelArenaPolicy')
     dependsOn tasks.named('verifyDuelConfigPolicy')
     dependsOn tasks.named('verifyPartyManager')
+    dependsOn tasks.named('verifyQuirkBanPolicy')
 }
 
 java {

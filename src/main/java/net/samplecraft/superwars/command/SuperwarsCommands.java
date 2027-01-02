@@ -1301,6 +1301,11 @@ public class SuperwarsCommands {
             ctx.getSource().sendSystemMessage(Component.literal("§cUnknown Quirk: §f" + quirkName + "§c. Use §f/quirk list§c for valid IDs."));
             return 0;
         }
+        if (assignId == null) {
+            ctx.getSource().sendSystemMessage(Component.literal(
+                "§cNo unbanned Quirks are available for random assignment."));
+            return 0;
+        }
 
         if (qc.getQuirk() != null) qc.getQuirk().removePassive(target, qc);
         qc.setQuirk(assignId);

@@ -68,12 +68,8 @@ public class QuirkBanList {
 
     /** Get a random Quirk ID that is NOT on the ban list. */
     public static String getRandomUnbanned() {
-        List<String> pool = new ArrayList<>();
-        for (String id : QuirkRegistry.getAllIds()) {
-            if (!BANNED_QUIRKS.contains(id)) pool.add(id);
-        }
-        if (pool.isEmpty()) return QuirkRegistry.getRandomId(); // fallback
-        return pool.get(new java.util.Random().nextInt(pool.size()));
+        return QuirkBanPolicy.selectUnbanned(
+            QuirkRegistry.getAllIds(), BANNED_QUIRKS, new java.util.Random());
     }
 
     private static void save() {
