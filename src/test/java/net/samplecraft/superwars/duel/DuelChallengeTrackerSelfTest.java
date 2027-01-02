@@ -116,16 +116,20 @@ public final class DuelChallengeTrackerSelfTest {
         UUID firstTarget = UUID.randomUUID();
         UUID nextTarget = UUID.randomUUID();
         var first = new DuelSpectatorTracker.Session(firstTarget, null,
+            net.minecraft.world.level.Level.OVERWORLD,
             new net.minecraft.world.phys.Vec3(12.5, 64, -9), 90f, 15f, null);
         tracker.start(spectator, first);
-        require(tracker.get(spectator) == first,
-            "A spectator session must retain the original return position and target");
+        require(tracker.get(spectator) == first
+                && tracker.get(spectator).dimension().equals(net.minecraft.world.level.Level.OVERWORLD),
+            "A spectator session must retain the original return dimension, position, and target");
 
         var replacement = new DuelSpectatorTracker.Session(nextTarget, null,
+            net.minecraft.world.level.Level.NETHER,
             new net.minecraft.world.phys.Vec3(-20, 70, 33), -45f, 5f, null);
         tracker.start(spectator, replacement);
-        require(tracker.get(spectator) == replacement,
-            "Replacing a spectator session must discard the previous target snapshot");
+        require(tracker.get(spectator) == replacement
+                && tracker.get(spectator).dimension().equals(net.minecraft.world.level.Level.NETHER),
+            "Replacing a spectator session must retain the new target and return dimension snapshot");
         require(tracker.finish(spectator) == replacement && tracker.get(spectator) == null,
             "Finishing spectating must return and remove its restoration snapshot");
         tracker.start(spectator, first);

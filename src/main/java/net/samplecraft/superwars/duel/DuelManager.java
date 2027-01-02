@@ -291,13 +291,17 @@ public class DuelManager {
             oldInvisibility.getEffect(), oldInvisibility.getDuration(), oldInvisibility.getAmplifier(),
             oldInvisibility.isAmbient(), oldInvisibility.isVisible());
         SPECTATOR_TRACKER.start(spectator.getUUID(), new DuelSpectatorTracker.Session(
-            target.getUUID(), duel, spectator.position(), spectator.getYRot(), spectator.getXRot(), savedInvisibility));
+            target.getUUID(), duel, spectator.level().dimension(), spectator.position(),
+            spectator.getYRot(), spectator.getXRot(), savedInvisibility));
         SPECTATING.put(spectator.getUUID(), target.getUUID());
         duel.spectators.add(spectator.getUUID());
 
         // Teleport to a position 8 blocks to the side of the target
         Vec3 pos = target.position().add(8, 2, 0);
-        spectator.teleportTo(pos.x, pos.y, pos.z);
+        if (!DuelTeleport.teleport(spectator, target.level().dimension(),
+                pos.x, pos.y, pos.z, target.getYRot(), target.getXRot())) {
+            spectator.teleportTo(pos.x, pos.y, pos.z);
+        }
         spectator.addEffect(new MobEffectInstance(MobEffects.INVISIBILITY, Integer.MAX_VALUE, 0, false, false));
 
         spectator.sendSystemMessage(Component.literal(
@@ -311,9 +315,13 @@ public class DuelManager {
         SPECTATING.remove(spectatorId);
         if (session != null) {
             if (session.duel() != null) session.duel().spectators.remove(spectatorId);
-            spectator.teleportTo(session.position().x, session.position().y, session.position().z);
-            spectator.setYRot(session.yaw());
-            spectator.setXRot(session.pitch());
+            if (!DuelTeleport.teleport(spectator, session.dimension(),
+                    session.position().x, session.position().y, session.position().z,
+                    session.yaw(), session.pitch())) {
+                spectator.teleportTo(session.position().x, session.position().y, session.position().z);
+                spectator.setYRot(session.yaw());
+                spectator.setXRot(session.pitch());
+            }
         }
         spectator.removeEffect(MobEffects.INVISIBILITY);
         if (session != null && session.previousInvisibility() != null) {

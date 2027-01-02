@@ -3,6 +3,9 @@ package net.samplecraft.superwars.duel;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.Level;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.phys.Vec3;
@@ -40,7 +43,7 @@ public class DuelArena {
     public static class SavedState {
         public final Vec3    position;
         public final float    yaw, pitch;
-        public final String   dimension;
+        public final ResourceKey<Level> dimension;
         public final float    health;
         public final int      foodLevel;
         public final float    saturation;
@@ -53,7 +56,7 @@ public class DuelArena {
             this.position          = player.position();
             this.yaw               = player.getYRot();
             this.pitch             = player.getXRot();
-            this.dimension         = "overworld"; // dimension save disabled MC 26.1
+            this.dimension         = player.level().dimension();
             this.health            = player.getHealth();
             this.foodLevel         = player.getFoodData().getFoodLevel();
             this.saturation        = player.getFoodData().getSaturationLevel();
@@ -107,9 +110,12 @@ public class DuelArena {
 
         var duelConfig = net.samplecraft.superwars.config.ConfigManager.getDuels();
         if (duelConfig == null || duelConfig.saveRestorePosition) {
-            player.teleportTo(state.position.x, state.position.y, state.position.z);
-            player.setYRot(state.yaw);
-            player.setXRot(state.pitch);
+            if (!DuelTeleport.teleport(player, state.dimension,
+                    state.position.x, state.position.y, state.position.z, state.yaw, state.pitch)) {
+                player.teleportTo(state.position.x, state.position.y, state.position.z);
+                player.setYRot(state.yaw);
+                player.setXRot(state.pitch);
+            }
         }
 
         // Respect the configured post-duel floor, clamped to the player's current max health.
@@ -176,12 +182,35 @@ public class DuelArena {
             net.samplecraft.superwars.config.SuperwarsConfig.get();
 
         // Only use the fixed arena when both configured spawn points are complete and finite.
-        if (DuelArenaPolicy.hasCompleteArena(
+        if (!DuelArenaPolicy.hasCompleteArena(
                 cfg.duelArenaPos1X, cfg.duelArenaPos1Y, cfg.duelArenaPos1Z,
-                cfg.duelArenaPos2X, cfg.duelArenaPos2Y, cfg.duelArenaPos2Z)) {
+                cfg.duelArenaPos2X, cfg.duelArenaPos2Y, cfg.duelArenaPos2Z)) return;
+
+        ServerLevel arenaWorld = resolveArenaWorld(world,
+            net.samplecraft.superwars.config.ConfigManager.getDuels());
+        if (!DuelTeleport.teleport(challenger, arenaWorld.dimension(),
+                cfg.duelArenaPos1X, cfg.duelArenaPos1Y, cfg.duelArenaPos1Z,
+                challenger.getYRot(), challenger.getXRot())) {
             challenger.teleportTo(cfg.duelArenaPos1X, cfg.duelArenaPos1Y, cfg.duelArenaPos1Z);
+        }
+        if (!DuelTeleport.teleport(defender, arenaWorld.dimension(),
+                cfg.duelArenaPos2X, cfg.duelArenaPos2Y, cfg.duelArenaPos2Z,
+                defender.getYRot(), defender.getXRot())) {
             defender.teleportTo(cfg.duelArenaPos2X, cfg.duelArenaPos2Y, cfg.duelArenaPos2Z);
         }
-        // Otherwise fight in-place (no teleport)
+    }
+
+    private static ServerLevel resolveArenaWorld(ServerLevel fallback,
+            net.samplecraft.superwars.config.DuelsConfig config) {
+        if (config == null || config.arenaDimension == null || config.arenaDimension.isBlank()) return fallback;
+        try {
+            var location = net.minecraft.resources.ResourceLocation.parse(config.arenaDimension.trim());
+            var key = net.minecraft.resources.ResourceKey.<net.minecraft.world.level.Level>create(
+                net.minecraft.core.registries.Registries.DIMENSION, location);
+            ServerLevel configuredWorld = fallback.getServer().getLevel(key);
+            return configuredWorld != null ? configuredWorld : fallback;
+        } catch (IllegalArgumentException invalidDimension) {
+            return fallback;
+        }
     }
 }
