@@ -204,7 +204,7 @@ public class DuelArena {
             net.samplecraft.superwars.config.DuelsConfig config) {
         if (config == null || config.arenaDimension == null || config.arenaDimension.isBlank()) return fallback;
         try {
-            var location = net.minecraft.resources.ResourceLocation.parse(config.arenaDimension.trim());
+            var location = net.minecraft.resources.Identifier.parse(config.arenaDimension.trim());
             var key = net.minecraft.resources.ResourceKey.<net.minecraft.world.level.Level>create(
                 net.minecraft.core.registries.Registries.DIMENSION, location);
             ServerLevel configuredWorld = fallback.getServer().getLevel(key);
