@@ -120,6 +120,7 @@ public class QuestManager {
 
     private static void applyQuestProgress(ServerPlayer player, Quest.Type type, int amount,
                                            boolean shareCompletedQuest) {
+        if (net.samplecraft.superwars.admin.ModBanManager.isBanned(player.getUUID())) return;
         List<Quest> quests = PLAYER_QUESTS.get(player.getUUID());
         if (quests == null) return;
 

@@ -114,6 +114,11 @@ public class DuelManager {
             challenger.sendSystemMessage(Component.literal("§cInvalid duel mode or bet amount."));
             return false;
         }
+        if (net.samplecraft.superwars.admin.ModBanManager.isBanned(challenger.getUUID())
+                || net.samplecraft.superwars.admin.ModBanManager.isBanned(defender.getUUID())) {
+            challenger.sendSystemMessage(Component.literal("§cA mod-banned player cannot participate in duels."));
+            return false;
+        }
         var duelConfig = net.samplecraft.superwars.config.ConfigManager.getDuels();
         int configuredMaximumBet = duelConfig != null ? duelConfig.maxBetAmount : 500;
         if (mode == DuelMode.BET && !DuelConfigPolicy.betWithinLimit(bet, configuredMaximumBet)) {
@@ -195,6 +200,11 @@ public class DuelManager {
         ServerPlayer challenger = server.getPlayerList().getPlayer(challengerId);
         if (challenger == null) {
             defender.sendSystemMessage(Component.literal("§cChallenger is no longer online.")); return false; }
+        if (net.samplecraft.superwars.admin.ModBanManager.isBanned(defender.getUUID())
+                || net.samplecraft.superwars.admin.ModBanManager.isBanned(challengerId)) {
+            defender.sendSystemMessage(Component.literal("§cA mod-banned player cannot participate in duels."));
+            return false;
+        }
         var duelConfig = net.samplecraft.superwars.config.ConfigManager.getDuels();
         if (!DuelConfigPolicy.canStartInPlace(
                 challenger.level().dimension().equals(defender.level().dimension()), duelConfig)) {
