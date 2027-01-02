@@ -23,6 +23,9 @@ public class QuestManager {
     private static final Map<UUID, Integer> STREAK = new ConcurrentHashMap<>();
     // player UUID → last daily completion date (as ISO string for persistence)
     private static final Map<UUID, LocalDate> LAST_STREAK_DATE = new ConcurrentHashMap<>();
+    // Per-player quest periods keep offline players' saved quests aligned with reset boundaries.
+    private static final Map<UUID, LocalDate> DAILY_QUEST_PERIOD = new ConcurrentHashMap<>();
+    private static final Map<UUID, LocalDate> WEEKLY_QUEST_PERIOD = new ConcurrentHashMap<>();
     // total quests completed ever (for Domain Expansion prerequisite)
     private static final Map<UUID, Integer> TOTAL_COMPLETED = new ConcurrentHashMap<>();
 
@@ -85,24 +88,78 @@ public class QuestManager {
         }
     }
 
-    /** Get or create quests for a player. */
+    /** Get or create quests, refreshing expired periods even for players who were offline. */
     public static List<Quest> getPlayerQuests(ServerPlayer player) {
-        return PLAYER_QUESTS.computeIfAbsent(player.getUUID(), uuid -> {
+        UUID playerId = player.getUUID();
+        List<Quest> quests = PLAYER_QUESTS.computeIfAbsent(playerId, uuid -> {
             List<Quest> list = new ArrayList<>();
             list.addAll(generateDailyQuests(SuperwarsConfig.get().dailyQuestCount));
             list.addAll(generateWeeklyQuests(SuperwarsConfig.get().weeklyQuestCount));
             return list;
         });
+        refreshExpiredPlayerQuests(playerId, quests);
+        return quests;
+    }
+
+    private static void refreshExpiredPlayerQuests(UUID playerId, List<Quest> quests) {
+        LocalDateTime now = LocalDateTime.now(ZoneOffset.UTC);
+        LocalTime resetTime;
+        DayOfWeek weeklyResetDay;
+        try {
+            resetTime = LocalTime.parse(SuperwarsConfig.get().dailyResetTimeUtc);
+            weeklyResetDay = DayOfWeek.valueOf(SuperwarsConfig.get().weeklyResetDay);
+        } catch (RuntimeException invalidConfig) {
+            resetTime = LocalTime.of(6, 0);
+            weeklyResetDay = DayOfWeek.MONDAY;
+        }
+
+        LocalDate dailyPeriod = QuestRefreshPolicy.dailyPeriodAt(now, resetTime);
+        LocalDate savedDailyPeriod = DAILY_QUEST_PERIOD.putIfAbsent(playerId, dailyPeriod);
+        if (savedDailyPeriod != null && savedDailyPeriod.isBefore(dailyPeriod)) {
+            quests.removeIf(quest -> !quest.isWeekly());
+            quests.addAll(generateDailyQuests(SuperwarsConfig.get().dailyQuestCount));
+            DAILY_QUEST_PERIOD.put(playerId, dailyPeriod);
+        }
+
+        LocalDate weeklyPeriod = QuestRefreshPolicy.weeklyPeriodAt(now, weeklyResetDay, resetTime);
+        LocalDate savedWeeklyPeriod = WEEKLY_QUEST_PERIOD.putIfAbsent(playerId, weeklyPeriod);
+        if (savedWeeklyPeriod != null && savedWeeklyPeriod.isBefore(weeklyPeriod)) {
+            quests.removeIf(Quest::isWeekly);
+            quests.addAll(generateWeeklyQuests(SuperwarsConfig.get().weeklyQuestCount));
+            WEEKLY_QUEST_PERIOD.put(playerId, weeklyPeriod);
+        }
     }
 
     public static void assignDailyQuests(ServerPlayer player) {
         List<Quest> quests = PLAYER_QUESTS.computeIfAbsent(player.getUUID(), uuid -> new ArrayList<>());
         quests.addAll(generateDailyQuests(SuperwarsConfig.get().dailyQuestCount));
+        DAILY_QUEST_PERIOD.put(player.getUUID(), currentDailyQuestPeriod());
     }
 
     public static void assignWeeklyQuests(ServerPlayer player) {
         List<Quest> quests = PLAYER_QUESTS.computeIfAbsent(player.getUUID(), uuid -> new ArrayList<>());
         quests.addAll(generateWeeklyQuests(SuperwarsConfig.get().weeklyQuestCount));
+        WEEKLY_QUEST_PERIOD.put(player.getUUID(), currentWeeklyQuestPeriod());
+    }
+
+    private static LocalDate currentDailyQuestPeriod() {
+        LocalTime resetTime;
+        try { resetTime = LocalTime.parse(SuperwarsConfig.get().dailyResetTimeUtc); }
+        catch (RuntimeException invalidConfig) { resetTime = LocalTime.of(6, 0); }
+        return QuestRefreshPolicy.dailyPeriodAt(LocalDateTime.now(ZoneOffset.UTC), resetTime);
+    }
+
+    private static LocalDate currentWeeklyQuestPeriod() {
+        LocalTime resetTime;
+        DayOfWeek resetDay;
+        try {
+            resetTime = LocalTime.parse(SuperwarsConfig.get().dailyResetTimeUtc);
+            resetDay = DayOfWeek.valueOf(SuperwarsConfig.get().weeklyResetDay);
+        } catch (RuntimeException invalidConfig) {
+            resetTime = LocalTime.of(6, 0);
+            resetDay = DayOfWeek.MONDAY;
+        }
+        return QuestRefreshPolicy.weeklyPeriodAt(LocalDateTime.now(ZoneOffset.UTC), resetDay, resetTime);
     }
 
     /** Mark a quest type complete for a player and reward MP. */
@@ -204,9 +261,9 @@ public class QuestManager {
         }
     }
 
-    /** Get a player's active quest list (read-only mirror for packet). */
+    /** Get a player's active quest list (refreshing stale periods before packet sync). */
     public static List<Quest> getPlayerQuestsDirect(ServerPlayer player) {
-        return PLAYER_QUESTS.getOrDefault(player.getUUID(), Collections.emptyList());
+        return getPlayerQuests(player);
     }
 
     /** Directly set quest list (used by persistence load). */
@@ -224,6 +281,25 @@ public class QuestManager {
     public static void setLastStreakDate(UUID uuid, String dateStr) {
         try { LAST_STREAK_DATE.put(uuid, LocalDate.parse(dateStr)); } catch (Exception ignored) {}
     }
+    public static String getDailyQuestPeriod(UUID uuid) {
+        LocalDate date = DAILY_QUEST_PERIOD.get(uuid);
+        return date != null ? date.toString() : null;
+    }
+    public static void setDailyQuestPeriod(UUID uuid, String value) {
+        setQuestPeriod(DAILY_QUEST_PERIOD, uuid, value);
+    }
+    public static String getWeeklyQuestPeriod(UUID uuid) {
+        LocalDate date = WEEKLY_QUEST_PERIOD.get(uuid);
+        return date != null ? date.toString() : null;
+    }
+    public static void setWeeklyQuestPeriod(UUID uuid, String value) {
+        setQuestPeriod(WEEKLY_QUEST_PERIOD, uuid, value);
+    }
+    private static void setQuestPeriod(Map<UUID, LocalDate> periods, UUID uuid, String value) {
+        if (uuid == null || value == null || value.isBlank()) return;
+        try { periods.put(uuid, LocalDate.parse(value)); } catch (RuntimeException ignored) {}
+    }
+
     public static int getTotalCompleted(UUID uuid) { return TOTAL_COMPLETED.getOrDefault(uuid, 0); }
     public static void setTotalCompleted(UUID uuid, int value) { TOTAL_COMPLETED.put(uuid, value); }
 
@@ -232,6 +308,8 @@ public class QuestManager {
         PLAYER_QUESTS.clear();
         STREAK.clear();
         LAST_STREAK_DATE.clear();
+        DAILY_QUEST_PERIOD.clear();
+        WEEKLY_QUEST_PERIOD.clear();
         TOTAL_COMPLETED.clear();
         SERVER = null;
         lastDailyReset = null;

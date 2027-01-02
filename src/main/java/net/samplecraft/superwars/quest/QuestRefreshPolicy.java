@@ -20,6 +20,17 @@ final class QuestRefreshPolicy {
         return LocalDateTime.of(resetDate, resetTime);
     }
 
+    static LocalDate dailyPeriodAt(LocalDateTime now, LocalTime resetTime) {
+        return now.toLocalTime().isBefore(resetTime)
+            ? now.toLocalDate().minusDays(1) : now.toLocalDate();
+    }
+
+    static LocalDate weeklyPeriodAt(LocalDateTime now, DayOfWeek resetDay, LocalTime resetTime) {
+        LocalDateTime latestReset = latestWeeklyResetAt(now.toLocalDate(), resetDay, resetTime);
+        if (now.isBefore(latestReset)) latestReset = latestReset.minusWeeks(1);
+        return latestReset.toLocalDate();
+    }
+
     static boolean isDue(LocalDateTime now, LocalDateTime lastReset,
                          LocalDateTime scheduledReset) {
         return now != null && lastReset != null && scheduledReset != null

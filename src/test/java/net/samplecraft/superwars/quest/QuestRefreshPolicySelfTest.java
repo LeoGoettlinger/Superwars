@@ -28,7 +28,19 @@ public final class QuestRefreshPolicySelfTest {
         require(weeklyDue.equals(QuestRefreshPolicy.dailyResetAt(monday, resetTime))
                 && QuestRefreshPolicy.isDue(weeklyDue.plusHours(2), lastWeekly, weeklyDue),
             "Weekly refreshes must use the most recent scheduled weekday even after a delayed check");
-        System.out.println("PASS: daily and weekly quest refreshes survive delayed tick checks");
+        require(QuestRefreshPolicy.dailyPeriodAt(
+                    LocalDateTime.of(monday, LocalTime.of(5, 59)), resetTime).equals(monday.minusDays(1))
+                && QuestRefreshPolicy.dailyPeriodAt(
+                    LocalDateTime.of(monday, resetTime), resetTime).equals(monday),
+            "The current daily period must roll over at the exact configured reset time");
+        require(QuestRefreshPolicy.weeklyPeriodAt(
+                    LocalDateTime.of(monday, LocalTime.of(5, 59)), DayOfWeek.MONDAY, resetTime)
+                    .equals(monday.minusWeeks(1))
+                && QuestRefreshPolicy.weeklyPeriodAt(
+                    LocalDateTime.of(monday.plusDays(1), resetTime), DayOfWeek.MONDAY, resetTime)
+                    .equals(monday),
+            "Offline weekly quest periods must remain on the old week until the scheduled boundary");
+        System.out.println("PASS: daily and weekly quest refreshes survive delayed checks and offline periods");
     }
 
     private static void require(boolean condition, String message) {

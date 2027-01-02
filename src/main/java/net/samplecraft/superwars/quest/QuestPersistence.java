@@ -20,6 +20,7 @@ import java.util.*;
  *
  * Saved data includes:
  * - Active quests (id, progress, complete flag)
+ * - Daily and weekly quest period dates
  * - Streak count + last streak date
  * - Visited biomes for current period
  * - Accumulated travel distance
@@ -65,6 +66,10 @@ public class QuestPersistence {
                 questList.add(qnbt);
             }
             root.put("quests", questList);
+            String dailyPeriod = QuestManager.getDailyQuestPeriod(player.getUUID());
+            if (dailyPeriod != null) root.putString("dailyQuestPeriod", dailyPeriod);
+            String weeklyPeriod = QuestManager.getWeeklyQuestPeriod(player.getUUID());
+            if (weeklyPeriod != null) root.putString("weeklyQuestPeriod", weeklyPeriod);
 
             // Save streak
             Integer streak = QuestManager.getStreak(player.getUUID());
@@ -114,6 +119,14 @@ public class QuestPersistence {
                     }
                 }
                 QuestManager.setPlayerQuests(player, loadedQuests);
+            }
+            if (root.contains("dailyQuestPeriod")) {
+                QuestManager.setDailyQuestPeriod(player.getUUID(),
+                    root.getString("dailyQuestPeriod").orElse(""));
+            }
+            if (root.contains("weeklyQuestPeriod")) {
+                QuestManager.setWeeklyQuestPeriod(player.getUUID(),
+                    root.getString("weeklyQuestPeriod").orElse(""));
             }
 
             // Load streak
